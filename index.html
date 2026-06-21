@@ -364,6 +364,9 @@
                 <div class="carrinho-vazio-icon">🍔</div>
                 <p>Seu carrinho está vazio.</p>
                 <p class="carrinho-vazio-sub">Adicione itens do cardápio!</p>
+                <button class="btn-continuar" onclick="fecharCarrinho()" style="margin-top: 1.5rem;">
+                    ← Voltar ao Cardápio
+                </button>
             </div>
             <ul class="carrinho-lista" id="carrinhoLista"></ul>
         </div>
@@ -383,6 +386,9 @@
             </div>
             <button class="btn-finalizar" id="btnFinalizarPedido" onclick="abrirModalPedido()">
                 Finalizar Pedido →
+            </button>
+            <button class="btn-continuar" onclick="fecharCarrinho()">
+                <span style="font-size: 1.2rem; line-height: 1;">✕</span> Fechar Carrinho
             </button>
         </div>
     </aside>

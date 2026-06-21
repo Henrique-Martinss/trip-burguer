@@ -1247,6 +1247,33 @@ body {
     box-shadow: 0 8px 30px rgba(204, 34, 0, 0.5);
 }
 
+.btn-continuar {
+    background: transparent;
+    color: #8C2493;
+    font-family: 'Oswald', sans-serif;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    font-size: 0.9rem;
+    padding: 0.85rem;
+    border: 2px solid #8C2493;
+    border-radius: 30px;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    width: 100%;
+    margin-top: 0.75rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+}
+
+.btn-continuar:hover {
+    background: rgba(140, 36, 147, 0.1);
+    color: #b030c0;
+    border-color: #b030c0;
+}
+
 /* ========== MODAL DE FINALIZAÇÃO ========== */
 .modal-overlay {
     position: fixed;

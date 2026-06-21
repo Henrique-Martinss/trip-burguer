@@ -184,6 +184,9 @@
                 <div class="carrinho-vazio-icon">🍱</div>
                 <p>Seu carrinho está vazio.</p>
                 <p class="carrinho-vazio-sub">Adicione marmitas ao pedido!</p>
+                <button class="btn-continuar" onclick="fecharCarrinho()" style="margin-top: 1.5rem;">
+                    ← Voltar ao Cardápio
+                </button>
             </div>
             <ul class="carrinho-lista" id="carrinhoLista"></ul>
         </div>
@@ -193,6 +196,9 @@
                 <span class="carrinho-total-valor" id="carrinhoTotal">R$ 0,00</span>
             </div>
             <button class="btn-finalizar" onclick="abrirModalPedido()">Finalizar Pedido →</button>
+            <button class="btn-continuar" onclick="fecharCarrinho()">
+                <span style="font-size: 1.2rem; line-height: 1;">✕</span> Fechar Carrinho
+            </button>
         </div>
     </aside>
 
