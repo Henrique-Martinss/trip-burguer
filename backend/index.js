@@ -32,8 +32,8 @@ const payment = new Payment(client);
 // O valor precisa ser um número válido: maior que zero, até R$ 5.000,00 e com
 // no máximo 2 casas decimais. Antes, qualquer valor enviado pelo navegador
 // era aceito — inclusive R$ 0,01 ou negativo — e o pagamento "aprovado"
-// liberava o pedido. Isso não confere o valor contra o cardápio (o total
-// ainda vem do navegador); essa conferência é o próximo passo.
+// liberava o pedido. A Fase 1 barra valores absurdos; a Fase 2 (abaixo)
+// confere o valor contra os preços oficiais do Firestore.
 const VALOR_MAXIMO_PIX = 5000;
 
 function validarValorPIX(valor) {
@@ -46,10 +46,154 @@ function validarValorPIX(valor) {
     if (valor > VALOR_MAXIMO_PIX) {
         return `O valor da transação não pode passar de R$ ${VALOR_MAXIMO_PIX.toFixed(2)}.`;
     }
-    if (Math.round(valor * 100) !== valor * 100) {
+    // No máximo 2 casas decimais. Comparação com tolerância: em ponto
+    // flutuante, 35.02 * 100 dá 3502.0000000000005, e a comparação exata
+    // rejeitaria valores legítimos de 2 casas. A tolerância (1e-6) é
+    // muito menor que meio centavo, então 3 casas decimais seguem barradas.
+    if (Math.abs(valor * 100 - Math.round(valor * 100)) > 1e-6) {
         return 'O valor da transação pode ter no máximo 2 casas decimais.';
     }
     return null;
+}
+
+// ---- Fase 2: conferência do total no servidor ----
+// O navegador envia os itens do carrinho com o ID do produto no Firestore
+// (campo `produtoId`), a quantidade e se o adicional de salada foi marcado
+// (campo `salada`). O total é recalculado aqui a partir dos preços oficiais
+// (coleção `produtos` + `config/site.valorSalada`) e o valor enviado é
+// rejeitado se divergir. Assim, adulterar o total no navegador não adianta.
+//
+// Autenticação no Firestore (firebase-admin): precisa de uma conta de
+// serviço. Configure UMA das variáveis no Render:
+//   FIREBASE_SERVICE_ACCOUNT = JSON da chave da conta de serviço, ou
+//   GOOGLE_APPLICATION_CREDENTIALS = caminho do arquivo da chave.
+// Sem nenhuma delas, a conferência fica DESATIVADA e o endpoint segue
+// apenas com a validação da Fase 1 (o PIX continua funcionando, mas sem
+// a conferência do total). Isso é intencional: sem a credencial, travar
+// o PIX quebraria as vendas até alguém configurar a conta de serviço.
+// O aviso abaixo aparece no log do Render enquanto a Fase 2 estiver off.
+let _adminApp = null;
+let _adminFirestore = null;
+let _firestoreDb = null;
+let _avisoFase2Exibido = false;
+
+function inicializarFirestore() {
+    let appSdk = null;
+    let firestoreSdk = null;
+    try {
+        appSdk = require('firebase-admin/app');
+        firestoreSdk = require('firebase-admin/firestore');
+    } catch (e) {
+        console.warn('[PIX Fase 2] firebase-admin não instalado; conferência do total desativada.');
+        return null;
+    }
+    try {
+        const projectId = process.env.FIREBASE_PROJECT_ID || 'trip-burguer';
+        if (process.env.FIREBASE_SERVICE_ACCOUNT) {
+            const credenciais = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT);
+            _adminApp = appSdk.initializeApp({
+                credential: appSdk.cert(credenciais),
+                projectId: process.env.FIREBASE_PROJECT_ID || credenciais.project_id || projectId,
+            });
+        } else if (process.env.GOOGLE_APPLICATION_CREDENTIALS) {
+            _adminApp = appSdk.initializeApp({
+                credential: appSdk.applicationDefault(),
+                projectId,
+            });
+        } else {
+            console.warn('[PIX Fase 2] Nenhuma credencial do Firestore configurada (FIREBASE_SERVICE_ACCOUNT ou GOOGLE_APPLICATION_CREDENTIALS). Conferência do total DESATIVADA — o PIX segue apenas com a validação da Fase 1.');
+            return null;
+        }
+        _adminFirestore = firestoreSdk;
+        return firestoreSdk.getFirestore(_adminApp);
+    } catch (e) {
+        console.error('[PIX Fase 2] Falha ao inicializar o Firestore:', e.message);
+        return null;
+    }
+}
+
+_firestoreDb = inicializarFirestore();
+if (_firestoreDb) {
+    console.log('[PIX Fase 2] Conferência do total ATIVADA (preços do Firestore).');
+}
+
+const ITENS_MAXIMOS_POR_PEDIDO = 100;
+const QTD_MAXIMA_POR_ITEM = 100;
+const TOLERANCIA_CENTAVOS = 1; // R$ 0,01 de diferença por arredondamento
+
+// Valida a estrutura dos itens enviados pelo navegador. Não confere preços
+// (isso é o recálculo abaixo); só garante que o pedido está bem formado.
+function validarItensPedido(itens) {
+    if (!Array.isArray(itens) || itens.length === 0) {
+        return 'O pedido precisa ter ao menos um item.';
+    }
+    if (itens.length > ITENS_MAXIMOS_POR_PEDIDO) {
+        return 'O pedido tem itens demais.';
+    }
+    for (const item of itens) {
+        if (!item || typeof item !== 'object') {
+            return 'Item do pedido inválido.';
+        }
+        if (typeof item.produtoId !== 'string' || !item.produtoId.trim()) {
+            return 'Item do pedido sem identificação do produto. Recarregue a página e tente novamente.';
+        }
+        if (!Number.isInteger(item.qty) || item.qty < 1 || item.qty > QTD_MAXIMA_POR_ITEM) {
+            return 'Quantidade inválida em um item do pedido.';
+        }
+        if (item.salada !== undefined && typeof item.salada !== 'boolean') {
+            return 'Informação de adicional inválida.';
+        }
+    }
+    return null;
+}
+
+// Busca os preços oficiais dos produtos no Firestore.
+// Retorna um Map: id do documento -> { preco, esgotado }.
+async function buscarPrecosProdutos(ids) {
+    const precos = new Map();
+    const resultados = await Promise.all(
+        ids.map(id => _firestoreDb.collection('produtos').doc(id).get())
+    );
+    resultados.forEach((snap, i) => {
+        if (snap.exists) precos.set(ids[i], snap.data());
+    });
+    return precos;
+}
+
+// Busca o valor do adicional de salada (config/site.valorSalada).
+// Retorna o valor em reais ou null quando não for possível determinar.
+async function buscarValorSalada() {
+    const snap = await _firestoreDb.collection('config').doc('site').get();
+    const valor = snap.exists ? snap.data().valorSalada : undefined;
+    return (typeof valor === 'number' && Number.isFinite(valor) && valor >= 0) ? valor : null;
+}
+
+// Recalcula o total do pedido em centavos a partir dos preços oficiais.
+// Função pura (sem acesso ao Firestore) para facilitar testes.
+// Retorna { totalCentavos } ou { erro }.
+function recalcularTotalPedido(itens, precosPorId, valorSalada) {
+    let totalCentavos = 0;
+    for (const item of itens) {
+        const produto = precosPorId.get(item.produtoId);
+        if (!produto) {
+            return { erro: 'Um dos produtos do pedido não foi encontrado no cardápio. Recarregue a página e tente novamente.' };
+        }
+        if (produto.esgotado) {
+            return { erro: 'Um dos produtos do pedido está esgotado. Recarregue a página e tente novamente.' };
+        }
+        if (typeof produto.preco !== 'number' || !Number.isFinite(produto.preco) || produto.preco <= 0) {
+            return { erro: 'Não foi possível validar o preço de um dos produtos. Tente novamente.' };
+        }
+        let precoUnitCentavos = Math.round(produto.preco * 100);
+        if (item.salada) {
+            if (valorSalada === null || valorSalada === undefined) {
+                return { erro: 'Não foi possível validar o adicional de salada. Tente novamente.' };
+            }
+            precoUnitCentavos += Math.round(valorSalada * 100);
+        }
+        totalCentavos += precoUnitCentavos * item.qty;
+    }
+    return { totalCentavos };
 }
 
 // ---- Limite de tentativas (anti-spam) ----
@@ -73,11 +217,16 @@ function pixRateLimit(req, res, next) {
 
 app.post('/api/pix/create', pixRateLimit, async (req, res) => {
     try {
-        const { description, transaction_amount, email } = req.body;
+        let { description, transaction_amount, email, itens } = req.body;
 
         const erroValor = validarValorPIX(transaction_amount);
         if (erroValor) {
             return res.status(400).json({ error: erroValor });
+        }
+
+        const erroItens = validarItensPedido(itens);
+        if (erroItens) {
+            return res.status(400).json({ error: erroItens });
         }
 
         if (description !== undefined && (typeof description !== 'string' || description.length > 200)) {
@@ -86,6 +235,37 @@ app.post('/api/pix/create', pixRateLimit, async (req, res) => {
 
         if (email !== undefined && email !== null && (typeof email !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) {
             return res.status(400).json({ error: 'O e-mail informado é inválido.' });
+        }
+
+        // Fase 2: recalcula o total no servidor a partir dos preços oficiais.
+        // Se o valor enviado divergir do recalculado, o pedido é rejeitado —
+        // o valor cobrado é sempre o do cardápio, nunca o do navegador.
+        if (_firestoreDb) {
+            try {
+                const ids = [...new Set(itens.map(i => i.produtoId))];
+                const precos = await buscarPrecosProdutos(ids);
+                const precisaSalada = itens.some(i => i.salada);
+                const valorSalada = precisaSalada ? await buscarValorSalada() : null;
+                const recalculado = recalcularTotalPedido(itens, precos, valorSalada);
+                if (recalculado.erro) {
+                    return res.status(400).json({ error: recalculado.erro });
+                }
+                const enviadoCentavos = Math.round(transaction_amount * 100);
+                if (Math.abs(enviadoCentavos - recalculado.totalCentavos) > TOLERANCIA_CENTAVOS) {
+                    console.error('[PIX Fase 2] Total divergente: enviado', (enviadoCentavos / 100).toFixed(2), 'recalculado', (recalculado.totalCentavos / 100).toFixed(2));
+                    return res.status(400).json({ error: 'O valor do pedido não confere com o cardápio. Recarregue a página e tente novamente.' });
+                }
+                // Cobra o total recalculado (o do cardápio), não o enviado.
+                transaction_amount = recalculado.totalCentavos / 100;
+            } catch (e) {
+                // Falha transitória ao ler o Firestore (rede, permissão, etc.):
+                // segue com a validação da Fase 1 para não travar as vendas.
+                // O erro fica no log para investigação.
+                console.error('[PIX Fase 2] Falha ao conferir preços no Firestore; seguindo com validação básica:', e.message);
+            }
+        } else if (!_avisoFase2Exibido) {
+            _avisoFase2Exibido = true;
+            console.warn('[PIX Fase 2] Conferência do total desativada (sem credencial do Firestore). Configure FIREBASE_SERVICE_ACCOUNT para ativar.');
         }
 
         const paymentData = {
@@ -138,6 +318,13 @@ app.get('/api/pix/status/:payment_id', async (req, res) => {
 });
 
 const PORT = process.env.PORT || 3000;
-app.listen(PORT, () => {
-    console.log(`Backend PIX rodando na porta ${PORT}`);
-});
+if (require.main === module) {
+    app.listen(PORT, () => {
+        console.log(`Backend PIX rodando na porta ${PORT}`);
+    });
+}
+
+// Exportado para testes locais (não usado em produção).
+module.exports = { app, validarValorPIX, validarItensPedido, recalcularTotalPedido };
+// Permite injetar um Firestore falso nos testes locais sem credencial real.
+module.exports.__setFirestoreDb = (db) => { _firestoreDb = db; };

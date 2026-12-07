@@ -144,6 +144,7 @@ document.addEventListener('keydown', (e) => {
 });
 
 function adicionarAoCarrinho(btn) {
+    const id    = btn.dataset.id; // ID do produto no Firestore (Fase 2 do PIX)
     const nome  = btn.dataset.nome;
     const preco = parseFloat(btn.dataset.preco);
     const cat = btn.dataset.cat;
@@ -157,7 +158,7 @@ function adicionarAoCarrinho(btn) {
         btn.classList.remove('added');
     }, 1500);
 
-    abrirModalAdicionais(nome, preco, cat);
+    abrirModalAdicionais(nome, preco, cat, id);
 }
 
 function alterarQty(nome, delta) {
@@ -241,8 +242,8 @@ function mostrarToast(msg) {
 }
 
 // ========== MODAL DE ADICIONAIS ==========
-function abrirModalAdicionais(nome, preco, cat) {
-    _pendingItem = { nome, preco, cat };
+function abrirModalAdicionais(nome, preco, cat, produtoId) {
+    _pendingItem = { nome, preco, cat, produtoId };
     _adicionaisSelecionados = [];
 
     // Gerenciamento da seção de salada (só para marmitas)
@@ -274,9 +275,9 @@ function abrirModalAdicionais(nome, preco, cat) {
                     <span class="adicional-preco">+ R$ ${TB_formatBRL(b.preco)}</span>
                 </div>
                 <div class="adicional-controles">
-                    <button class="adicional-btn" onclick="alterarAdicional('beb','${b.nome}',${b.preco},-1)">−</button>
+                    <button class="adicional-btn" onclick="alterarAdicional('beb','${b.id}','${b.nome}',${b.preco},-1)">−</button>
                     <span class="adicional-qty" id="adqty_beb_${b.nome.replace(/\s/g,'_')}">0</span>
-                    <button class="adicional-btn" onclick="alterarAdicional('beb','${b.nome}',${b.preco},1)">+</button>
+                    <button class="adicional-btn" onclick="alterarAdicional('beb','${b.id}','${b.nome}',${b.preco},1)">+</button>
                 </div>
             </div>`).join('')
         : '<p style="color:#555;font-family:Inter,sans-serif;font-size:.9rem;">Nenhuma bebida disponível.</p>';
@@ -291,9 +292,9 @@ function abrirModalAdicionais(nome, preco, cat) {
                     <span class="adicional-preco">+ R$ ${TB_formatBRL(m.preco)}</span>
                 </div>
                 <div class="adicional-controles">
-                    <button class="adicional-btn" onclick="alterarAdicional('mol','${m.nome}',${m.preco},-1)">−</button>
+                    <button class="adicional-btn" onclick="alterarAdicional('mol','${m.id}','${m.nome}',${m.preco},-1)">−</button>
                     <span class="adicional-qty" id="adqty_mol_${m.nome.replace(/\s/g,'_')}">0</span>
-                    <button class="adicional-btn" onclick="alterarAdicional('mol','${m.nome}',${m.preco},1)">+</button>
+                    <button class="adicional-btn" onclick="alterarAdicional('mol','${m.id}','${m.nome}',${m.preco},1)">+</button>
                 </div>
             </div>`).join('')
         : '<p style="color:#555;font-family:Inter,sans-serif;font-size:.9rem;">Nenhum molho disponível.</p>';
@@ -315,11 +316,11 @@ function TB_onChangeSaladaMarmita() {
     }
 }
 
-function alterarAdicional(tipo, nome, preco, delta) {
+function alterarAdicional(tipo, id, nome, preco, delta) {
     const key = `${tipo}_${nome}`;
     let ex = _adicionaisSelecionados.find(a => a.key === key);
     if (!ex) {
-        ex = { key, nome, preco, qty: 0 };
+        ex = { key, produtoId: id, nome, preco, qty: 0 };
         _adicionaisSelecionados.push(ex);
     }
     ex.qty = Math.max(0, ex.qty + delta);
@@ -345,30 +346,30 @@ function fecharModalAdicionaisDireto() {
 function confirmarAdicionaisEIrParaCarrinho() {
     if (!_pendingItem) return;
 
-    const { nome, preco, cat } = _pendingItem;
+    const { nome, preco, cat, produtoId } = _pendingItem;
     const observacao = (document.getElementById('inputObservacao')?.value || '').trim();
     const radioSim = document.getElementById('radioSaladaSim');
-    
+
     // Se for marmita e tiver salada marcada
     const comSalada = (cat === 'marmitas' && radioSim && radioSim.checked);
     const obsSalada = comSalada ? 'Com Salada Mista' : '';
-    
+
     let obsFinal = [obsSalada, observacao].filter(Boolean).join(' | ');
 
     // Adiciona o item principal (com observação se existir)
     const itemNomeCompleto = obsFinal ? `${nome} (obs: ${obsFinal})` : nome;
     const precoFinalItem = comSalada ? (preco + _valorSaladaGlobal) : preco;
-    
+
     const ex = carrinho.find(i => i.nome === itemNomeCompleto);
     if (ex) ex.qty++;
-    else carrinho.push({ nome: itemNomeCompleto, preco: precoFinalItem, qty: 1 });
+    else carrinho.push({ produtoId, nome: itemNomeCompleto, preco: precoFinalItem, qty: 1, salada: comSalada });
 
     // Adiciona adicionais selecionados
     _adicionaisSelecionados.forEach(ad => {
         if (ad.qty <= 0) return;
         const exAd = carrinho.find(i => i.nome === ad.nome);
         if (exAd) exAd.qty += ad.qty;
-        else carrinho.push({ nome: ad.nome, preco: ad.preco, qty: ad.qty });
+        else carrinho.push({ produtoId: ad.produtoId, nome: ad.nome, preco: ad.preco, qty: ad.qty, salada: false });
     });
 
     fecharModalAdicionaisDireto();
@@ -529,7 +530,10 @@ async function enviarParaWhatsApp() {
     linhas.push('Aguardo confirmacao!');
 
     const pedidoObj = {
-        itens: carrinho.map(i => ({ nome: i.nome, preco: i.preco, qty: i.qty })),
+        // produtoId/salada: o servidor recalcula o total a partir dos preços
+        // oficiais do Firestore (Fase 2 do PIX); o nome/preço continuam indo
+        // para exibição no pedido salvo e na mensagem do WhatsApp.
+        itens: carrinho.map(i => ({ produtoId: i.produtoId, nome: i.nome, preco: i.preco, qty: i.qty, salada: !!i.salada })),
         total: calcularTotal(),
         tipo: 'delivery',
         endereco,
@@ -601,7 +605,10 @@ function abrirModalPix(pedidoObj, mensagemBase) {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-            transaction_amount: pedidoObj.total,
+            // Arredonda para 2 casas: a soma em ponto flutuante pode gerar
+            // valores como 59.699999999999996, que a validação rejeitaria.
+            transaction_amount: Math.round(pedidoObj.total * 100) / 100,
+            itens: pedidoObj.itens,
             description: 'Pedido Trip Burguer'
         })
     })

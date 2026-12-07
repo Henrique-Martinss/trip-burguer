@@ -52,6 +52,7 @@ function TB_renderCard(produto) {
   const addBtnHtml = esgotado
     ? `<button class="btn-add-cart btn-esgotado" disabled>Indisponível</button>`
     : `<button class="btn-add-cart"
+         data-id="${esc(produto.id)}"
          data-nome="${esc(produto.nome)}"
          data-preco="${produto.preco}"
          data-cat="${esc(produto.categoria)}"
