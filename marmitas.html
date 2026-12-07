@@ -41,7 +41,17 @@
       "telephone": "+55-54-99938-1351",
       "image": "https://www.tripburguer.com.br/img/trip.jpeg",
       "servesCuisine": ["Marmitas Artesanais", "Hambúrgueres Artesanais", "Xis Gaúcho"],
+      "priceRange": "$$",
+      "areaServed": { "@type": "City", "name": "Caxias do Sul" },
+      "currenciesAccepted": "BRL",
+      "paymentAccepted": "Pix, Dinheiro, Cartão",
       "hasMenu": "https://www.tripburguer.com.br/marmitas.html",
+      "openingHoursSpecification": [
+        { "@type": "OpeningHoursSpecification", "dayOfWeek": ["Sunday","Monday","Tuesday","Wednesday","Thursday"], "opens": "11:00", "closes": "14:00" },
+        { "@type": "OpeningHoursSpecification", "dayOfWeek": ["Sunday","Monday","Tuesday","Wednesday","Thursday"], "opens": "18:30", "closes": "23:30" },
+        { "@type": "OpeningHoursSpecification", "dayOfWeek": ["Friday","Saturday"], "opens": "20:00", "closes": "04:00" },
+        { "@type": "OpeningHoursSpecification", "dayOfWeek": ["Friday"], "opens": "11:00", "closes": "14:00" }
+      ],
       "address": {
         "@type": "PostalAddress",
         "addressLocality": "Caxias do Sul",
@@ -54,6 +64,67 @@
       ]
     }
     </script>
+<!-- SEO-CARDAPIO-JSONLD-INICIO -->
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "Menu",
+  "name": "Cardápio de Marmitas — Trip Burguer",
+  "hasMenuSection": [
+    {
+      "@type": "MenuSection",
+      "name": "Marmitas",
+      "hasMenuItem": [
+        {
+          "@type": "MenuItem",
+          "name": "classico acebolado",
+          "offers": {
+            "@type": "Offer",
+            "price": 24.9,
+            "priceCurrency": "BRL",
+            "availability": "https://schema.org/InStock"
+          },
+          "description": "Aquele gostinho de casa que renova as energias! Nossa marmita clássica acompanha um suculento bife de carne acebolado na chapa, arroz branco soltinho, feijão preto bem temperado, farofa crocante e uma salada fresca do dia. Simples, farto e delicioso."
+        },
+        {
+          "@type": "MenuItem",
+          "name": "Frango dourado na chapa",
+          "offers": {
+            "@type": "Offer",
+            "price": 22.9,
+            "priceCurrency": "BRL",
+            "availability": "https://schema.org/InStock"
+          },
+          "description": "Leve e saboroso! Filé de peito de frango grelhado na hora até ficar douradinho e suculento. Acompanha arroz branco, feijão caseiro, purê de batata cremoso e salada do dia. O almoço ideal para quem busca equilíbrio sem abrir mão do sabor."
+        },
+        {
+          "@type": "MenuItem",
+          "name": "Strogonoff Trip",
+          "offers": {
+            "@type": "Offer",
+            "price": 26.9,
+            "priceCurrency": "BRL",
+            "availability": "https://schema.org/InStock"
+          },
+          "description": "O campeão de pedidos! Estrogonoff de frango super cremoso, feito com molho artesanal e cogumelos. Acompanha arroz branco soltinho e uma porção generosa de batata palha super crocante."
+        },
+        {
+          "@type": "MenuItem",
+          "name": "Marmita veggie: Omelete de ervas",
+          "offers": {
+            "@type": "Offer",
+            "price": 21.9,
+            "priceCurrency": "BRL",
+            "availability": "https://schema.org/InStock"
+          },
+          "description": "Opção leve e vegetariana. Omelete fofinho feito na hora com mix de ervas finas e queijo prato derretido. Acompanha arroz branco, feijão, legumes salteados na manteiga e salada fresca."
+        }
+      ]
+    }
+  ]
+}
+</script>
+<!-- SEO-CARDAPIO-JSONLD-FIM -->
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -118,8 +189,118 @@
                 <h2 class="section-title">ESCOLHA A SUA<br><span class="text-gold">MARMITA</span></h2>
             </div>
 
+            <p class="cardapio-intro">Marmitas artesanais com sabor de hambúrguer e delivery em Caxias do Sul. Porções generosas para o almoço ou o jantar, com entrega rápida no seu endereço.</p>
+
             <!-- Grid renderizado dinamicamente -->
-            <div class="cardapio-grid" id="marmitasGrid"></div>
+            <div class="cardapio-grid" id="marmitasGrid">
+<!-- SEO-CARDAPIO-ESTATICO-marmitasGrid-INICIO -->
+
+    <article class="burguer-card">
+      <div class="burguer-image">
+        <img src="https://placehold.co/400x300/141414/555555?text=Sem+Foto" alt="classico acebolado" loading="lazy">
+        
+        
+      </div>
+      <div class="burguer-content">
+        <h3 class="burguer-name">classico acebolado</h3>
+        
+        <div class="burguer-desc-wrap">
+          <p class="burguer-desc">Aquele gostinho de casa que renova as energias! Nossa marmita clássica acompanha um suculento bife de carne acebolado na chapa, arroz branco soltinho, feijão preto bem temperado, farofa crocante e uma salada fresca do dia. Simples, farto e delicioso.</p>
+          <button class="btn-ver-mais" onclick="TB_toggleDesc(this)">▼ ver mais</button>
+        </div>
+        <div class="burguer-footer">
+          <span class="burguer-price">R$ 24,90</span>
+          <button class="btn-add-cart"
+         data-id="Y03I8eI7MK9bcPTxEjvT"
+         data-nome="classico acebolado"
+         data-preco="24.9"
+         data-cat="marmitas"
+         onclick="adicionarAoCarrinho(this)">
+         🛒 Adicionar
+       </button>
+        </div>
+      </div>
+    </article>
+    <article class="burguer-card">
+      <div class="burguer-image">
+        <img src="https://placehold.co/400x300/141414/555555?text=Sem+Foto" alt="Frango dourado na chapa" loading="lazy">
+        
+        
+      </div>
+      <div class="burguer-content">
+        <h3 class="burguer-name">Frango dourado na chapa</h3>
+        
+        <div class="burguer-desc-wrap">
+          <p class="burguer-desc">Leve e saboroso! Filé de peito de frango grelhado na hora até ficar douradinho e suculento. Acompanha arroz branco, feijão caseiro, purê de batata cremoso e salada do dia. O almoço ideal para quem busca equilíbrio sem abrir mão do sabor.</p>
+          <button class="btn-ver-mais" onclick="TB_toggleDesc(this)">▼ ver mais</button>
+        </div>
+        <div class="burguer-footer">
+          <span class="burguer-price">R$ 22,90</span>
+          <button class="btn-add-cart"
+         data-id="FyZ7NpP6gcJxsD4spQaz"
+         data-nome="Frango dourado na chapa"
+         data-preco="22.9"
+         data-cat="marmitas"
+         onclick="adicionarAoCarrinho(this)">
+         🛒 Adicionar
+       </button>
+        </div>
+      </div>
+    </article>
+    <article class="burguer-card">
+      <div class="burguer-image">
+        <img src="https://placehold.co/400x300/141414/555555?text=Sem+Foto" alt="Strogonoff Trip" loading="lazy">
+        
+        
+      </div>
+      <div class="burguer-content">
+        <h3 class="burguer-name">Strogonoff Trip</h3>
+        
+        <div class="burguer-desc-wrap">
+          <p class="burguer-desc">O campeão de pedidos! Estrogonoff de frango super cremoso, feito com molho artesanal e cogumelos. Acompanha arroz branco soltinho e uma porção generosa de batata palha super crocante.</p>
+          <button class="btn-ver-mais" onclick="TB_toggleDesc(this)">▼ ver mais</button>
+        </div>
+        <div class="burguer-footer">
+          <span class="burguer-price">R$ 26,90</span>
+          <button class="btn-add-cart"
+         data-id="6kiNgYW0itxYHEvoEHQx"
+         data-nome="Strogonoff Trip"
+         data-preco="26.9"
+         data-cat="marmitas"
+         onclick="adicionarAoCarrinho(this)">
+         🛒 Adicionar
+       </button>
+        </div>
+      </div>
+    </article>
+    <article class="burguer-card">
+      <div class="burguer-image">
+        <img src="https://placehold.co/400x300/141414/555555?text=Sem+Foto" alt="Marmita veggie: Omelete de ervas" loading="lazy">
+        
+        
+      </div>
+      <div class="burguer-content">
+        <h3 class="burguer-name">Marmita veggie: Omelete de ervas</h3>
+        
+        <div class="burguer-desc-wrap">
+          <p class="burguer-desc">Opção leve e vegetariana. Omelete fofinho feito na hora com mix de ervas finas e queijo prato derretido. Acompanha arroz branco, feijão, legumes salteados na manteiga e salada fresca.</p>
+          <button class="btn-ver-mais" onclick="TB_toggleDesc(this)">▼ ver mais</button>
+        </div>
+        <div class="burguer-footer">
+          <span class="burguer-price">R$ 21,90</span>
+          <button class="btn-add-cart"
+         data-id="vnTJ74ArwSbOOVQyIuwf"
+         data-nome="Marmita veggie: Omelete de ervas"
+         data-preco="21.9"
+         data-cat="marmitas"
+         onclick="adicionarAoCarrinho(this)">
+         🛒 Adicionar
+       </button>
+        </div>
+      </div>
+    </article>
+<!-- SEO-CARDAPIO-ESTATICO-marmitasGrid-FIM -->
+</div>
 
             <div class="cardapio-footer" style="margin-top: 2rem;">
                 <button class="btn-outline-gold" onclick="abrirCarrinho()">🛒 Ver Carrinho</button>

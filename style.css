@@ -569,6 +569,15 @@ body {
     text-align: center;
 }
 
+/* Texto introdutório do cardápio (SEO local): visível, sem mudar o layout */
+.cardapio-intro {
+    text-align: center;
+    color: #bbb;
+    font-size: 0.95rem;
+    max-width: 640px;
+    margin: 0 auto 2rem;
+}
+
 /* ========== DEPOIMENTOS SECTION ========== */
 .depoimentos {
     background: #0d0d0d;
