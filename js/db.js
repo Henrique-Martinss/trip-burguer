@@ -8,9 +8,6 @@ const TB_COLLECTION_CONFIG   = 'config';
 const TB_COLLECTION_PEDIDOS  = 'pedidos';
 const TB_COLLECTION_AVALIACOES = 'avaliacoes';
 
-// Senha do admin (frontend only — trocar por Firebase Auth depois)
-const ADMIN_SENHA = 'trip2026';
-
 // ---- Seed de produtos iniciais (para populate inicial no Firestore) ----
 const SEED_PRODUTOS = [
   {
