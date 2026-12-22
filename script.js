@@ -31,12 +31,23 @@ window.addEventListener('scroll', () => {
 });
 
 // ========== MOBILE MENU TOGGLE ==========
+function atualizarBotaoMenu() {
+    const aberto = navMenu.classList.contains('active');
+    menuToggle.textContent = aberto ? '✕' : '☰';
+    menuToggle.setAttribute('aria-label', aberto ? 'Fechar menu' : 'Abrir menu');
+    menuToggle.setAttribute('aria-expanded', aberto ? 'true' : 'false');
+}
+
 menuToggle.addEventListener('click', () => {
     navMenu.classList.toggle('active');
+    atualizarBotaoMenu();
 });
 
 document.querySelectorAll('.nav-link').forEach(link => {
-    link.addEventListener('click', () => navMenu.classList.remove('active'));
+    link.addEventListener('click', () => {
+        navMenu.classList.remove('active');
+        atualizarBotaoMenu();
+    });
 });
 
 // ========== FADE UP ANIMATION ON SCROLL ==========
