@@ -13,8 +13,11 @@
 }
 
 html {
-    scroll-behavior: smooth;
+    scroll-behavior: auto; /* a suavidade vem do JS; smooth aqui brigaria com a animação */
+    scroll-padding-top: 84px; /* header fixo: pouso certo vindo de outra página */
 }
+
+:root { --purple: #8C2493; --success: #25D366; --muted: #888; --gold: #8C2493; }
 
 body {
     font-family: 'Inter', sans-serif;
@@ -27,12 +30,6 @@ body {
 .font-display {
     font-family: 'Bebas Neue', sans-serif;
     letter-spacing: 0.04em;
-}
-
-.font-heading {
-    font-family: 'Oswald', sans-serif;
-    font-weight: 600;
-    letter-spacing: 0.1em;
 }
 
 .text-gold {
@@ -98,11 +95,6 @@ body {
     box-shadow: 0 0 20px rgba(204, 34, 0, 0.4);
 }
 
-.btn-cta.btn-small {
-    padding: 0.5rem 1.25rem;
-    font-size: 0.8rem;
-}
-
 .btn-cta.btn-large {
     padding: 1rem 3rem;
     font-size: 1.1rem;
@@ -128,11 +120,6 @@ body {
 .btn-outline-gold:hover {
     background-color: #8C2493;
     color: #0a0a0a;
-}
-
-.btn-outline-gold.btn-small {
-    padding: 0.5rem 1.25rem;
-    font-size: 0.8rem;
 }
 
 /* ========== NAVBAR ========== */
@@ -358,61 +345,6 @@ body {
     50% { transform: translateX(-50%) translateY(8px); }
 }
 
-/* ========== DIFERENCIAIS SECTION ========== */
-.diferenciais {
-    background: #0d0d0d;
-    padding: 6rem 1.5rem;
-}
-
-.diferenciais-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-    gap: 2rem;
-}
-
-.diferencial-card {
-    background: #141414;
-    border: 1px solid rgba(232, 228, 235, 0.12);
-    border-radius: 8px;
-    padding: 2rem 1.5rem;
-    text-align: center;
-    transition: border-color 0.3s, transform 0.3s;
-}
-
-.diferencial-card:hover {
-    border-color: rgba(201, 168, 76, 0.4);
-    transform: translateY(-4px);
-}
-
-.diferencial-icon {
-    font-size: 2.5rem;
-    margin-bottom: 0.75rem;
-}
-
-.diferencial-number {
-    font-family: 'Bebas Neue', sans-serif;
-    font-size: 3rem;
-    color: #8C2493;
-    line-height: 1;
-    margin-bottom: 0.25rem;
-}
-
-.diferencial-label {
-    font-family: 'Oswald', sans-serif;
-    color: #fff;
-    font-size: 1rem;
-    font-weight: 600;
-    letter-spacing: 0.05em;
-    margin-bottom: 0.5rem;
-}
-
-.diferencial-desc {
-    font-family: 'Inter', sans-serif;
-    color: #888;
-    font-size: 0.875rem;
-    line-height: 1.6;
-}
-
 /* ========== CARDÁPIO SECTION ========== */
 .cardapio {
     background: #0a0a0a;
@@ -520,36 +452,6 @@ body {
     overflow: visible;
 }
 
-.btn-ver-mais {
-    align-self: flex-end;
-    background: transparent;
-    border: none;
-    color: #8C2493;
-    font-family: 'Oswald', sans-serif;
-    font-weight: 700;
-    font-size: 0.78rem;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    cursor: pointer;
-    padding: 0;
-    margin-top: 0.25rem;
-    transition: color 0.2s;
-    text-decoration: underline;
-    text-underline-offset: 3px;
-}
-
-.btn-ver-mais:hover {
-    color: #b030c0;
-}
-
-.btn-ver-mais-ativo {
-    color: #cc2200;
-}
-
-.btn-ver-mais-ativo:hover {
-    color: #ff4422;
-}
-
 .burguer-footer {
     display: flex;
     align-items: center;
@@ -599,7 +501,7 @@ body {
 }
 
 .depoimento-card:hover {
-    border-color: rgba(201, 168, 76, 0.35);
+    border-color: #8C2493;
 }
 
 .stars {
@@ -762,7 +664,7 @@ body {
 }
 
 .footer-links a:hover {
-    color: #a018ee4d;
+    color: #8C2493;
 }
 
 .footer-social {
@@ -898,15 +800,6 @@ body {
     
     .section-title {
         font-size: clamp(1.8rem, 5vw, 3rem);
-    }
-    
-    .diferenciais-grid {
-        grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-        gap: 1rem;
-    }
-    
-    .diferencial-card {
-        padding: 1.5rem 1rem;
     }
     
     .cardapio-grid {
@@ -1905,7 +1798,8 @@ body {
     color: #fff;
     min-width: 20px;
     text-align: center;
-}
+}
+
 /* Campo de observações */
 .observacao-input {
     width: 100%;
@@ -1936,14 +1830,8 @@ body {
     line-clamp: 3;
 }
 
-.burguer-desc.burguer-desc-expanded {
-    display: block;           /* cancela o -webkit-box do clamp */
-    -webkit-line-clamp: unset;
-    line-clamp: unset;
-    overflow: visible;
-}
-
 .btn-ver-mais {
+    align-self: flex-end;
     display: inline-flex;
     align-items: center;
     gap: 0.25rem;
@@ -1974,4 +1862,11 @@ body {
 
 .btn-ver-mais-ativo:hover {
     color: #ff4422;
+}
+
+@keyframes spin { to { transform: rotate(360deg); } }
+
+@media (prefers-reduced-motion: reduce) {
+    .animate-fade-up { opacity: 1; transform: none; transition: none; }
+    .scroll-indicator, .whatsapp-float { animation: none; }
 }

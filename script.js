@@ -5,7 +5,7 @@
                     + Renderização dinâmica de produtos (db.js/render.js)
    ============================================================ */
 
-// ========== NAVBAR SCROLL EFFECT ==========
+// ========== CONFIGURAÇÃO FIREBASE ==========
 const firebaseConfig = {
   apiKey: "AIzaSyAtD50vwrWbb1z0k239KkC3VcTELm2SGRc",
   authDomain: "trip-burguer.firebaseapp.com",
@@ -48,52 +48,40 @@ const observer = new IntersectionObserver((entries) => {
 
 document.querySelectorAll('.animate-fade-up').forEach(el => observer.observe(el));
 
-// ========== SMOOTH SCROLL ==========
+// ========== SMOOTH SCROLL (suave e sutil) ==========
+let _scrollAnim = null;
+function rolarSuavePara(destinoY) {
+    if (_scrollAnim) cancelAnimationFrame(_scrollAnim);
+    const inicioY = window.scrollY;
+    const distancia = destinoY - inicioY;
+    if (Math.abs(distancia) < 4) { window.scrollTo(0, destinoY); return; }
+    const duracao = Math.min(1300, Math.max(650, Math.abs(distancia) * 0.55));
+    const inicio = performance.now();
+    const easeInOutCubic = t => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+    function passo(agora) {
+        const t = Math.min(1, (agora - inicio) / duracao);
+        window.scrollTo(0, inicioY + distancia * easeInOutCubic(t));
+        _scrollAnim = t < 1 ? requestAnimationFrame(passo) : null;
+    }
+    _scrollAnim = requestAnimationFrame(passo);
+}
+['wheel', 'touchstart'].forEach(ev =>
+    window.addEventListener(ev, () => {
+        if (_scrollAnim) { cancelAnimationFrame(_scrollAnim); _scrollAnim = null; }
+    }, { passive: true }));
 document.querySelectorAll('a[href^="#"]').forEach(anchor => {
     anchor.addEventListener('click', function (e) {
         const href = this.getAttribute('href');
-        if (href !== '#' && document.querySelector(href)) {
-            e.preventDefault();
-            const target = document.querySelector(href);
-            window.scrollTo({ top: target.offsetTop - 80, behavior: 'smooth' });
-        }
+        e.preventDefault();
+        if (href === '#') { rolarSuavePara(0); return; }
+        const target = document.querySelector(href);
+        if (!target) return;
+        const alturaNav = navbar ? navbar.offsetHeight : 76;
+        const destino = target.getBoundingClientRect().top + window.scrollY - alturaNav - 8;
+        rolarSuavePara(Math.max(0, destino));
+        history.replaceState(null, '', href);
     });
 });
-
-// (parallax removido — tratado via CSS background-attachment: fixed)
-
-// ========== HOVER EFFECTS ==========
-document.querySelectorAll('.diferencial-card').forEach(card => {
-    card.addEventListener('mouseenter', () => card.style.borderColor = '#8C2493');
-    card.addEventListener('mouseleave', () => card.style.borderColor = 'rgba(151, 99, 172, 0.12)');
-});
-
-document.querySelectorAll('.depoimento-card').forEach(card => {
-    card.addEventListener('mouseenter', () => card.style.borderColor = '#8C2493');
-    card.addEventListener('mouseleave', () => card.style.borderColor = 'rgba(201, 168, 76, 0.1)');
-});
-
-document.querySelectorAll('.nav-link').forEach(link => {
-    link.addEventListener('mouseenter', () => link.style.color = '#8C2493');
-    link.addEventListener('mouseleave', () => link.style.color = '#ffffff');
-});
-
-document.querySelectorAll('.footer-links a').forEach(link => {
-    link.addEventListener('mouseenter', () => link.style.color = '#8C2493');
-    link.addEventListener('mouseleave', () => link.style.color = '#888');
-});
-
-const whatsappFloat = document.querySelector('.whatsapp-float');
-if (whatsappFloat) {
-    whatsappFloat.addEventListener('mouseenter', () => {
-        whatsappFloat.style.transform = 'scale(1.12)';
-        whatsappFloat.style.boxShadow = '0 6px 28px rgba(37, 211, 102, 0.6)';
-    });
-    whatsappFloat.addEventListener('mouseleave', () => {
-        whatsappFloat.style.transform = 'scale(1)';
-        whatsappFloat.style.boxShadow = '0 4px 20px rgba(37, 211, 102, 0.4)';
-    });
-}
 
 // ========== CARRINHO DE COMPRAS ==========
 let carrinho = [];
@@ -502,7 +490,8 @@ async function enviarParaWhatsApp() {
     }
 
     const selectPagamento = document.getElementById('selectPagamento');
-    if (!selectPagamento.value) {
+    if (!selectPagamento || !selectPagamento.value) {
+        if (!selectPagamento) { mostrarToast('Selecione uma forma de pagamento!'); return; }
         selectPagamento.focus();
         selectPagamento.style.borderColor = '#CC2200';
         mostrarToast('Selecione uma forma de pagamento!');
@@ -729,7 +718,8 @@ function initApp() {
         { id: 'combosGrid',      cat: 'combos' },
         { id: 'porcoesGrid',     cat: 'porcoes' },
         { id: 'molhosGrid',      cat: 'molhos' },
-        { id: 'bebidasGrid',     cat: 'bebidas' }
+        { id: 'bebidasGrid',     cat: 'bebidas' },
+        { id: 'marmitasGrid',    cat: 'marmitas' }
     ];
 
     grids.forEach(g => {
@@ -829,6 +819,3 @@ function atualizarIndicadorHorario() {
         }
     }
 }
-
-console.log('✓ Trip Burguer - Landing Page carregada com sucesso!');
-console.log('✓ Carrinho, produtos dinâmicos e animações ativos.');
