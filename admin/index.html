@@ -8,10 +8,15 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Oswald:wght@400;500;600;700&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="admin.css">
-  <link rel="icon" type="image/png" href="../img/trip.jpeg">
+  <link rel="stylesheet" href="admin.css?v=1">
+  <link rel="icon" type="image/jpeg" href="../img/trip.jpeg">
 </head>
 <body>
+
+  <!-- ========== CARREGANDO ========== -->
+  <div id="carregandoAdmin" class="carregando-admin">
+    <p>⏳ Carregando o painel…</p>
+  </div>
 
   <!-- ========== TELA DE LOGIN ========== -->
   <div id="loginScreen" class="login-screen" style="display:none;">
@@ -36,6 +41,7 @@
         </div>
         <p class="login-erro" id="loginErro"></p>
         <button class="btn-login" id="btnLogin" onclick="adminFazerLogin()">Entrar</button>
+        <button type="button" class="btn-esqueci-senha" onclick="adminEsqueciSenha()">Esqueci minha senha</button>
       </div>
     </div>
   </div>
@@ -71,13 +77,14 @@
       </nav>
 
       <div class="sidebar-footer">
-        <a href="../index.html" target="_blank" class="sidebar-ver-site">🌐 Ver Site</a>
+        <a href="../index.html" target="_blank" rel="noopener" class="sidebar-ver-site">🌐 Ver Site</a>
         <button class="btn-logout" onclick="adminLogout()">Sair</button>
       </div>
     </aside>
 
     <!-- Main -->
     <main class="admin-main">
+      <div id="faixaManual" class="faixa-manual" style="display:none;"></div>
 
       <!-- ===== ABA: PRODUTOS ===== -->
       <div id="panelProdutos" class="admin-panel-section">
@@ -138,16 +145,6 @@
           <button class="btn-add-produto" onclick="adminAbrirModal()">+ Adicionar Produto</button>
         </div>
 
-        <div class="admin-config-row" style="margin-bottom: 1.5rem; display: flex; justify-content: flex-end;">
-          <div style="display: flex; flex-direction: column; border: 1px solid var(--border); padding: 1rem; border-radius: 10px; background: #0d0d0d; width: fit-content;">
-            <label for="inputValorSalada" style="margin-bottom: 0.5rem; color: #fff; font-family: 'Oswald', sans-serif; text-transform: uppercase; letter-spacing: 0.1em; font-size: 0.85rem;">Valor Adicional Salada (Marmitas)</label>
-            <div style="display: flex; gap: 0.5rem;">
-              <input type="number" id="inputValorSalada" class="form-input" style="width: 150px; padding: 0.5rem 1rem; border-radius: 8px; border: 1px solid var(--border); background: #141414; color: #fff;" placeholder="0.00" step="0.01" min="0">
-              <button class="btn-admin-action btn-editar" style="background: var(--purple); color: #fff; border: none; padding: 0 1.5rem; font-family: 'Oswald', sans-serif; text-transform: uppercase; letter-spacing: 0.1em; border-radius: 8px;" onclick="adminSalvarValorSalada()">Salvar</button>
-            </div>
-          </div>
-        </div>
-
         <!-- Product Grid -->
         <div class="admin-grid" id="adminGrid"></div>
       </div>
@@ -202,8 +199,8 @@
       <div id="panelAvaliacoes" class="admin-panel-section" style="display:none;">
         <div class="admin-toolbar" style="margin-bottom: 2rem;">
           <div>
-            <h2 class="admin-section-title">Configurações & Avaliações</h2>
-            <p class="pedidos-sub" style="margin-top: 5px;">Gerencie as configurações gerais e os depoimentos</p>
+            <h2 class="admin-section-title">⭐ Avaliações</h2>
+            <p class="pedidos-sub pedidos-sub-espaco">Gerencie os depoimentos que aparecem no site</p>
           </div>
           <button class="btn-add-produto" onclick="adminAbrirModalAvaliacao()">+ Adicionar Avaliação</button>
         </div>
@@ -227,43 +224,53 @@
 
       <!-- ===== ABA: CONFIGURAÇÕES ===== -->
       <div id="panelConfig" class="admin-panel-section" style="display:none;">
-        <div class="admin-toolbar" style="margin-bottom: 2rem;">
+        <div class="admin-toolbar admin-toolbar-espaco">
           <div>
             <h2 class="admin-section-title">⚙️ Configurações do Site</h2>
-            <p class="pedidos-sub" style="margin-top: 5px;">Gerencie horários e outras configurações</p>
+            <p class="pedidos-sub pedidos-sub-espaco">Gerencie horários e outras configurações</p>
           </div>
         </div>
 
         <!-- ===== CONTROLE DE HORÁRIOS ===== -->
-        <div class="config-card" style="border: 1px solid var(--border); padding: 1.5rem; border-radius: 10px; background: #0d0d0d; margin-bottom: 2rem;">
-          <h3 style="color: #fff; font-family: 'Oswald', sans-serif; text-transform: uppercase; letter-spacing: 0.1em; margin-bottom: 1rem;">🕐 Controle de Horários</h3>
-          
-          <div style="background: #141414; padding: 1rem; border-radius: 8px; margin-bottom: 1.5rem; border-left: 4px solid var(--purple);">
-            <p style="color: #aaa; font-size: 0.9rem; margin-bottom: 0.5rem;">Status atual:</p>
-            <div id="statusHorarioDiv" style="color: #fff; font-weight: bold; font-size: 1.1rem;">
+        <div class="config-card">
+          <h3 class="config-card-titulo">🕐 Controle de Horários</h3>
+
+          <div class="config-status-box">
+            <p class="config-status-label">Status atual:</p>
+            <div id="statusHorarioDiv" class="config-status-valor">
               🔄 Carregando...
             </div>
           </div>
 
-          <p style="color: #aaa; font-size: 0.9rem; margin-bottom: 1rem;">
+          <p class="config-horarios-texto">
             <strong>Horários automáticos:</strong><br>
-            <small style="display: block; margin-top: 0.5rem;">
+            <small class="config-horarios-detalhe">
               <strong>Seg-Qui e Dom:</strong> 11h-14h | 18h30-23h30<br>
               <strong>Sexta:</strong> 11h-14h | 20h-04h<br>
               <strong>Sábado:</strong> 20h-04h (fechado ao meio-dia)<br>
             </small>
           </p>
 
-          <div style="display: flex; gap: 1rem; margin-top: 1.5rem;">
-            <button class="btn-admin-action" style="background: #4caf50; color: #fff; border: none; padding: 0.8rem 1.5rem; font-family: 'Oswald', sans-serif; text-transform: uppercase; letter-spacing: 0.1em; border-radius: 8px; cursor: pointer; flex: 1;" id="btnAbrirManualmente" onclick="adminAbrirManualmente()">
+          <div class="config-horarios-botoes">
+            <button class="btn-admin-action btn-horario btn-horario-abrir" id="btnAbrirManualmente" onclick="adminAbrirManualmente()">
               🟢 Abrir Manualmente
             </button>
-            <button class="btn-admin-action" style="background: #CC2200; color: #fff; border: none; padding: 0.8rem 1.5rem; font-family: 'Oswald', sans-serif; text-transform: uppercase; letter-spacing: 0.1em; border-radius: 8px; cursor: pointer; flex: 1;" id="btnFecharManualmente" onclick="adminFecharManualmente()">
+            <button class="btn-admin-action btn-horario btn-horario-fechar" id="btnFecharManualmente" onclick="adminFecharManualmente()">
               🔴 Fechar Manualmente
             </button>
-            <button class="btn-admin-action" style="background: #666; color: #fff; border: none; padding: 0.8rem 1.5rem; font-family: 'Oswald', sans-serif; text-transform: uppercase; letter-spacing: 0.1em; border-radius: 8px; cursor: pointer; flex: 1;" id="btnAuto" onclick="adminRestaurarAuto()">
+            <button class="btn-admin-action btn-horario btn-horario-auto" id="btnAuto" onclick="adminRestaurarAuto()">
               ⚙️ Modo Automático
             </button>
+          </div>
+        </div>
+
+        <!-- ===== VALOR DA SALADA (MARMITAS) ===== -->
+        <div class="config-card">
+          <h3 class="config-card-titulo">🍱 Marmitas</h3>
+          <label for="inputValorSalada" class="config-salada-label">Valor Adicional Salada (Marmitas)</label>
+          <div class="config-salada-linha">
+            <input type="number" id="inputValorSalada" class="form-input config-salada-input" placeholder="0,00" step="0.01" min="0">
+            <button class="btn-admin-action btn-salada-salvar" onclick="adminSalvarValorSalada()">Salvar</button>
           </div>
         </div>
       </div>
@@ -276,7 +283,7 @@
     <div class="admin-modal" id="adminModal">
       <div class="admin-modal-header">
         <h3 id="adminModalTitulo">Adicionar Produto</h3>
-        <button class="modal-fechar-btn" onclick="adminFecharModal()">✕</button>
+        <button class="modal-fechar-btn" aria-label="Fechar" title="Fechar" onclick="adminFecharModal()">✕</button>
       </div>
 
       <div class="admin-modal-body">
@@ -290,10 +297,11 @@
             <div id="fotoPlaceholder" class="foto-placeholder">
               <span class="foto-icon">📷</span>
               <span>Clique para escolher uma imagem</span>
-              <span class="foto-hint">JPG, PNG ou WebP • Máx. 2MB</span>
+              <span class="foto-hint">JPG, PNG ou WebP • a foto é reduzida automaticamente</span>
             </div>
           </div>
           <input type="file" id="inputFoto" accept="image/*" style="display:none;" onchange="adminPreviewFoto(this)">
+          <button type="button" class="btn-remover-foto" id="btnRemoverFoto" style="display:none;" onclick="adminRemoverFoto()">🗑️ Remover foto</button>
           <p class="foto-dica">💡 Use imagens 4:3 (ex: 800×600px) para melhor ajuste nos cards.</p>
         </div>
 
@@ -305,13 +313,13 @@
           </div>
           <div class="form-group">
             <label for="inputPreco">Preço (R$) *</label>
-            <input type="number" id="inputPreco" placeholder="0.00" min="0" step="0.01">
+            <input type="number" id="inputPreco" placeholder="0,00" min="0" step="0.01">
           </div>
         </div>
 
         <!-- Descrição -->
         <div class="form-group">
-          <label for="inputDesc">Descrição *</label>
+          <label for="inputDesc" id="labelDescricao">Descrição *</label>
           <textarea id="inputDesc" placeholder="Ingredientes e diferenciais do produto..." rows="3" maxlength="300"></textarea>
         </div>
 
@@ -319,7 +327,7 @@
         <div class="form-row-3col">
           <div class="form-group">
             <label for="inputCategoria">Categoria *</label>
-            <select id="inputCategoria">
+            <select id="inputCategoria" onchange="adminAtualizarLabelDescricao()">
               <option value="hamburgueres">🍔 Hambúrgueres</option>
               <option value="xis">🌮 Xis</option>
               <option value="combos">🍔🍟 Combos</option>
@@ -377,7 +385,7 @@
     <div class="admin-modal" id="modalAvaliacao">
       <div class="admin-modal-header">
         <h3 id="modalAvaliacaoTitulo">Adicionar Avaliação</h3>
-        <button class="modal-fechar-btn" onclick="adminFecharModalAvaliacao()">✕</button>
+        <button class="modal-fechar-btn" aria-label="Fechar" title="Fechar" onclick="adminFecharModalAvaliacao()">✕</button>
       </div>
       <div class="admin-modal-body">
         <input type="hidden" id="editAvaliacaoId">
@@ -416,10 +424,10 @@
   <script src="https://www.gstatic.com/firebasejs/10.7.0/firebase-auth-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.7.0/firebase-storage-compat.js"></script>
 
-  <script src="admin-init.js"></script>
-  <script src="../js/db.js"></script>
-  <script src="../js/horarios.js"></script>
-  <script src="../js/render.js"></script>
-  <script src="admin.js"></script>
+  <script src="admin-init.js?v=1"></script>
+  <script src="../js/db.js?v=1"></script>
+  <script src="../js/horarios.js?v=1"></script>
+  <script src="../js/render.js?v=1"></script>
+  <script src="admin.js?v=1"></script>
 </body>
 </html>

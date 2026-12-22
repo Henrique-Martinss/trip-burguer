@@ -10,15 +10,52 @@ let unsubscribeStats   = null;
 let unsubscribePedidos  = null;
 let unsubscribeAvaliacoes = null;
 let unsubscribeHorarios = null;
-let _secaoAtual = 'produtos'; // 'produtos' | 'pedidos' | 'avaliacoes' | 'config'
+let unsubscribeConfig = null;
 let _horarioStatusAdmin = { aberturaManual: null };
+let _produtosCache = {};   // id -> produto (para editar/excluir sem interpolar no onclick)
+let _avaliacoesCache = {}; // id -> avaliação
+let _listaAtual = [];      // produtos na ordem exibida na aba atual
+let _intervaloStatus = null;
+
+// Escapa qualquer dado vindo do Firestore antes de entrar no innerHTML
+const esc = s => String(s ?? '')
+  .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+  .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+
+// Traduz os erros mais comuns do Firebase para português simples
+function erroAmigavel(e) {
+  const codigo = (e && e.code) || '';
+  if (codigo === 'permission-denied' || codigo === 'storage/unauthorized')
+    return 'sem permissão para fazer isso. Saia e entre de novo; se continuar, avise o suporte.';
+  if (codigo === 'unavailable' || codigo === 'storage/retry-limit-exceeded' || codigo === 'auth/network-request-failed')
+    return 'sem conexão com a internet. Confira a rede e tente de novo.';
+  if (codigo === 'auth/invalid-credential' || codigo === 'auth/user-not-found' || codigo === 'auth/wrong-password')
+    return 'email ou senha incorretos.';
+  if (codigo === 'auth/too-many-requests')
+    return 'muitas tentativas seguidas. Espere um pouco e tente de novo.';
+  if (codigo === 'auth/invalid-email')
+    return 'esse email não parece válido.';
+  return 'algo deu errado. Tente de novo; se continuar, avise o suporte.';
+}
+
+function avisarErroLeitura() {
+  adminToast('⚠️ Não consegui carregar agora. Não cadastre de novo, atualize a página.');
+}
 
 // ========== INIT ==========
 document.addEventListener('DOMContentLoaded', () => {
-  TB_initDB();
-  
+  // Se o Firebase não responder, avisar em vez de deixar a tela em branco
+  const avisoCarregamento = setTimeout(() => {
+    const carregando = document.getElementById('carregandoAdmin');
+    if (carregando && carregando.style.display !== 'none') {
+      carregando.innerHTML = '<p>⚠️ Está demorando para carregar.<br>Confira sua internet e atualize a página.</p>';
+    }
+  }, 10000);
+
   // Escutar o estado de autenticação do Firebase
   fbAuth.onAuthStateChanged(user => {
+    clearTimeout(avisoCarregamento);
+    document.getElementById('carregandoAdmin').style.display = 'none';
     if (user) {
       mostrarPainel();
     } else {
@@ -55,16 +92,29 @@ async function adminFazerLogin() {
     await TB_fazerLogin(email, senha);
     // onAuthStateChanged cuidará de mostrar o painel
   } catch (e) {
-    let msg = 'Erro ao entrar. Verifique suas credenciais.';
-    if (e.code === 'auth/invalid-credential' || e.code === 'auth/user-not-found' || e.code === 'auth/wrong-password') {
-      msg = 'Email ou senha incorretos.';
-    }
-    erro.textContent = msg;
+    erro.textContent = 'Não consegui entrar: ' + erroAmigavel(e);
     document.getElementById('loginSenha').value = '';
     document.getElementById('loginSenha').focus();
   } finally {
     btnLogin.disabled = false;
     btnLogin.textContent = 'Entrar';
+  }
+}
+
+async function adminEsqueciSenha() {
+  const email = document.getElementById('loginEmail').value.trim();
+  const erro  = document.getElementById('loginErro');
+  if (!email) {
+    erro.textContent = 'Digite seu email no campo acima e clique de novo em "Esqueci minha senha".';
+    document.getElementById('loginEmail').focus();
+    return;
+  }
+  try {
+    await TB_resetSenha(email);
+    erro.textContent = '';
+    adminToast('📧 Enviamos um link para trocar a senha para ' + email + '. Confira a caixa de entrada e o spam.');
+  } catch (e) {
+    erro.textContent = 'Não consegui enviar o link: ' + erroAmigavel(e);
   }
 }
 
@@ -90,11 +140,13 @@ function adminLogout() {
   if (unsubscribePedidos) unsubscribePedidos();
   if (unsubscribeAvaliacoes) unsubscribeAvaliacoes();
   if (unsubscribeHorarios) unsubscribeHorarios();
+  if (unsubscribeConfig) unsubscribeConfig();
   unsubscribeProdutos = null;
   unsubscribeStats    = null;
   unsubscribePedidos  = null;
   unsubscribeAvaliacoes = null;
   unsubscribeHorarios = null;
+  unsubscribeConfig = null;
   
   TB_fazerLogout();
   document.getElementById('adminPanel').style.display  = 'none';
@@ -115,23 +167,21 @@ function mostrarPainel() {
   adminInitConfig();
 }
 
-let unsubscribeConfig = null;
 function iniciarConfigListener() {
   if (unsubscribeConfig) return;
   unsubscribeConfig = TB_listenConfig(config => {
     const toggle = document.getElementById('toggleMostrarAvaliacoes');
     if(toggle) toggle.checked = config.mostrarAvaliacoes !== false;
-    
+
     const inputSalada = document.getElementById('inputValorSalada');
-    if(inputSalada && config.valorSalada !== undefined) {
+    if(inputSalada && config.valorSalada !== undefined && document.activeElement !== inputSalada) {
       inputSalada.value = config.valorSalada;
     }
-  });
+  }, avisarErroLeitura);
 }
 
 // ========== NAVEGAÇÃO SIDEBAR ==========
 function adminNavegar(secao) {
-  _secaoAtual = secao;
   localStorage.setItem('tb_admin_active_tab', secao);
 
   document.getElementById('sidebarBtnProdutos').classList.toggle('active', secao === 'produtos');
@@ -174,6 +224,11 @@ const NOMES_CAT = {
   marmitas:     '🍱 Marmitas'
 };
 
+const NOMES_CAT_TEXTO = {
+  hamburgueres: 'Hambúrgueres', xis: 'Xis', combos: 'Combos', porcoes: 'Porções',
+  molhos: 'Molhos', bebidas: 'Bebidas', marmitas: 'Marmitas'
+};
+
 function carregarAba(cat) {
   adminCatAtual = cat;
   document.getElementById('adminSectionTitle').textContent = NOMES_CAT[cat] || cat;
@@ -186,7 +241,9 @@ function carregarAba(cat) {
   }
 
   unsubscribeProdutos = TB_listenProdutos(cat, produtos => {
+    produtos.forEach(p => { _produtosCache[p.id] = p; });
     if (produtos.length === 0) {
+      _listaAtual = [];
       grid.innerHTML = `
         <div class="admin-empty">
           <span class="admin-empty-icon">📭</span>
@@ -200,36 +257,56 @@ function carregarAba(cat) {
     const disp = produtos.filter(p => !p.esgotado);
     const esgo = produtos.filter(p =>  p.esgotado);
     const lista = [...disp, ...esgo];
+    _listaAtual = lista;
 
-    grid.innerHTML = lista.map(p => adminCardHTML(p)).join('');
-  });
+    grid.innerHTML = lista.map((p, i) => adminCardHTML(p, i, lista.length)).join('');
+  }, avisarErroLeitura);
 }
 
-function adminCardHTML(p) {
+async function adminMoverProduto(id, direcao) {
+  const i = _listaAtual.findIndex(p => p.id === id);
+  const j = i + direcao;
+  if (i < 0 || j < 0 || j >= _listaAtual.length) return;
+  const novaOrdem = [..._listaAtual];
+  [novaOrdem[i], novaOrdem[j]] = [novaOrdem[j], novaOrdem[i]];
+  try {
+    await Promise.all(novaOrdem.map((p, idx) =>
+      (p.ordem ?? idx) === idx ? null : TB_updateProduto(p.id, { ordem: idx })));
+    adminToast(direcao < 0 ? '⬆️ Produto subiu na lista.' : '⬇️ Produto desceu na lista.');
+  } catch (e) {
+    adminToast('❌ Não consegui reordenar: ' + erroAmigavel(e));
+  }
+}
+
+function adminCardHTML(p, posicao, total) {
   const imgSrc = p.imagemUrl || 'https://placehold.co/400x300/141414/555555?text=Sem+Foto';
   const tagHtml = p.tag
-    ? `<span class="admin-card-tag" style="background:${p.tagColor||'#8C2493'}">${p.tag}</span>`
+    ? `<span class="admin-card-tag" style="background:${esc(p.tagColor || '#8C2493')}">${esc(p.tag)}</span>`
     : '';
   const statusHtml = p.esgotado
     ? `<span class="admin-card-status status-esgo">⛔ Esgotado</span>`
     : `<span class="admin-card-status status-ok">✅ Disponível</span>`;
   const toggleBtn = p.esgotado
-    ? `<button class="btn-admin-action btn-disponivel" onclick="adminToggleEsgotado('${p.id}', false)">✅ Disponível</button>`
-    : `<button class="btn-admin-action btn-esgo"     onclick="adminToggleEsgotado('${p.id}', true)">⛔ Esgotar</button>`;
+    ? `<button class="btn-admin-action btn-disponivel" onclick="adminToggleEsgotado('${esc(p.id)}', false)">✅ Disponível</button>`
+    : `<button class="btn-admin-action btn-esgo"     onclick="adminToggleEsgotado('${esc(p.id)}', true)">⛔ Esgotar</button>`;
+  const btnSubir = `<button class="btn-admin-action btn-mover" aria-label="Subir ${esc(p.nome)} na lista" title="Subir na lista" ${posicao === 0 ? 'disabled' : ''} onclick="adminMoverProduto('${esc(p.id)}', -1)">⬆️</button>`;
+  const btnDescer = `<button class="btn-admin-action btn-mover" aria-label="Descer ${esc(p.nome)} na lista" title="Descer na lista" ${posicao === total - 1 ? 'disabled' : ''} onclick="adminMoverProduto('${esc(p.id)}', 1)">⬇️</button>`;
 
   return `
-    <div class="admin-card${p.esgotado ? ' admin-card-esgotado' : ''}" id="card-${p.id}">
-      <img class="admin-card-img" src="${imgSrc}" alt="${p.nome}" loading="lazy">
+    <div class="admin-card${p.esgotado ? ' admin-card-esgotado' : ''}" id="card-${esc(p.id)}">
+      <img class="admin-card-img" src="${esc(imgSrc)}" alt="${esc(p.nome)}" loading="lazy">
       <div class="admin-card-body">
         ${tagHtml}
-        <div class="admin-card-nome">${p.nome}</div>
-        <div class="admin-card-desc">${p.descricao}</div>
+        <div class="admin-card-nome">${esc(p.nome)}</div>
+        <div class="admin-card-desc">${esc(p.descricao)}</div>
         <div class="admin-card-preco">R$ ${TB_formatBRL(p.preco)}</div>
         ${statusHtml}
         <div class="admin-card-actions">
-          <button class="btn-admin-action btn-editar"  onclick='adminAbrirModal(${JSON.stringify(p)})'>✏️ Editar</button>
+          <button class="btn-admin-action btn-editar"  onclick="adminAbrirModalPorId('${esc(p.id)}')">✏️ Editar</button>
           ${toggleBtn}
-          <button class="btn-admin-action btn-deletar" onclick="adminAbrirDelete('${p.id}','${p.nome.replace(/'/g,"\\'")}')">🗑️</button>
+          ${btnSubir}
+          ${btnDescer}
+          <button class="btn-admin-action btn-deletar" aria-label="Excluir ${esc(p.nome)}" title="Excluir" onclick="adminAbrirDeletePorId('${esc(p.id)}')">🗑️</button>
         </div>
       </div>
     </div>`;
@@ -257,7 +334,7 @@ function iniciarStatsListener() {
     if (document.getElementById('statPorc'))   document.getElementById('statPorc').textContent   = porc;
     if (document.getElementById('statMolhos')) document.getElementById('statMolhos').textContent = molhos;
     document.getElementById('statEsgo').textContent   = esgo;
-  });
+  }, avisarErroLeitura);
 }
 
 // ========== PEDIDOS ==========
@@ -271,7 +348,7 @@ function adminInitPedidos() {
     const badge = document.getElementById('pedidosBadge');
     badge.style.display = naoEntregues > 0 ? 'inline' : 'none';
     badge.textContent = naoEntregues;
-  });
+  }, avisarErroLeitura);
 }
 
 function renderPedidosKanban(pedidos) {
@@ -291,37 +368,67 @@ function renderPedidosKanban(pedidos) {
   document.getElementById('listaEntregue').innerHTML  = entregues.length  ? entregues.map(p  => pedidoCardHTML(p)).join('') : '<p class="pedido-vazio">Nenhum pedido.</p>';
 }
 
+function pedidoPagamentoHTML(p) {
+  const pag = p.pagamento || {};
+  if (pag.metodo === 'pix') {
+    const confirmado = pag.confirmado === true || p.pixConfirmado === true || pag.status === 'confirmado' || pag.status === 'approved';
+    const aguardando = pag.confirmado === false || pag.status === 'pendente' || pag.status === 'pending';
+    const selo = confirmado
+      ? ' <span class="pedido-pix-ok">✅ PIX confirmado</span>'
+      : aguardando
+        ? ' <span class="pedido-pix-aguardando">⏳ aguardando confirmação</span>'
+        : '';
+    return `<div class="pedido-card-pagamento">💠 Pagamento: <strong>PIX</strong>${selo}</div>`;
+  }
+  if (pag.metodo === 'dinheiro') {
+    const troco = pag.troco
+      ? ` — troco para <strong>R$ ${esc(pag.troco)}</strong>`
+      : ' — sem troco';
+    return `<div class="pedido-card-pagamento">💵 Pagamento: <strong>Dinheiro na entrega</strong>${troco}</div>`;
+  }
+  if (pag.metodo === 'cartao') {
+    return `<div class="pedido-card-pagamento">💳 Pagamento: <strong>Cartão na entrega</strong></div>`;
+  }
+  return `<div class="pedido-card-pagamento">💰 Pagamento: não informado</div>`;
+}
+
 function pedidoCardHTML(p) {
   const hora = p.criadoEm && p.criadoEm.toDate
     ? p.criadoEm.toDate().toLocaleString('pt-BR', { day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit' })
     : 'Agora';
 
   const end = p.endereco
-    ? `${p.endereco.rua}, ${p.endereco.numero} — ${p.endereco.bairro}${p.endereco.referencia ? ' (' + p.endereco.referencia + ')' : ''}`
+    ? `${esc(p.endereco.rua)}, ${esc(p.endereco.numero)} — ${esc(p.endereco.bairro)}${p.endereco.referencia ? ' (' + esc(p.endereco.referencia) + ')' : ''}`
     : 'Endereço não informado';
 
   const itensHtml = (p.itens || []).map(i =>
-    `<li><span>${i.qty}x ${i.nome}</span><span>R$ ${TB_formatBRL(i.preco * i.qty)}</span></li>`
+    `<li><span>${esc(i.qty)}x ${esc(i.nome)}</span><span>R$ ${TB_formatBRL(i.preco * i.qty)}</span></li>`
   ).join('');
 
+  const obsHtml = p.observacao
+    ? `<div class="pedido-card-obs">📝 ${esc(p.observacao)}</div>`
+    : '';
+
   const actionsHtml = p.status === 'recebido'
-    ? `<button class="btn-status btn-status-preparar" onclick="adminMudarStatusPedido('${p.id}','preparando')">👨‍🍳 Iniciar Preparo</button>
-       <button class="btn-status btn-status-entregar" style="background:#5c5c5c;color:#fff;" onclick="adminMudarStatusPedido('${p.id}','pronto')">🛎️ Marcar Pronto</button>`
+    ? `<button class="btn-status btn-status-preparar" onclick="adminMudarStatusPedido('${esc(p.id)}','preparando')">👨‍🍳 Iniciar Preparo</button>
+       <button class="btn-status btn-status-entregar" style="background:#5c5c5c;color:#fff;" onclick="adminMudarStatusPedido('${esc(p.id)}','pronto')">🛎️ Marcar Pronto</button>`
     : p.status === 'preparando'
-    ? `<button class="btn-status btn-status-entregar" style="background:#d97706;color:#fff;" onclick="adminMudarStatusPedido('${p.id}','pronto')">🛎️ Marcar Pronto</button>
-       <button class="btn-status btn-status-recebido" onclick="adminMudarStatusPedido('${p.id}','recebido')">↩ Voltar a Recebido</button>`
+    ? `<button class="btn-status btn-status-entregar" style="background:#d97706;color:#fff;" onclick="adminMudarStatusPedido('${esc(p.id)}','pronto')">🛎️ Marcar Pronto</button>
+       <button class="btn-status btn-status-recebido" onclick="adminMudarStatusPedido('${esc(p.id)}','recebido')">↩ Voltar a Recebido</button>`
     : p.status === 'pronto'
-    ? `<button class="btn-status btn-status-entregar" onclick="adminMudarStatusPedido('${p.id}','entregue')">✅ Marcar Entregue</button>
-       <button class="btn-status btn-status-recebido" onclick="adminMudarStatusPedido('${p.id}','preparando')">↩ Voltar a Preparando</button>`
-    : `<button class="btn-status btn-status-recebido" onclick="adminMudarStatusPedido('${p.id}','recebido')">↩ Reabrir Pedido</button>
-       <button class="btn-status" style="background:#b91c1c;color:#fff;margin-top:0.5rem;" onclick="adminDeletarPedido('${p.id}')">🗑️ Arquivar/Excluir</button>`;
+    ? `<button class="btn-status btn-status-entregar" onclick="adminMudarStatusPedido('${esc(p.id)}','entregue')">✅ Marcar Entregue</button>
+       <button class="btn-status btn-status-recebido" onclick="adminMudarStatusPedido('${esc(p.id)}','preparando')">↩ Voltar a Preparando</button>`
+    : `<button class="btn-status btn-status-recebido" onclick="adminMudarStatusPedido('${esc(p.id)}','recebido')">↩ Reabrir Pedido</button>
+       <button class="btn-status" style="background:#b91c1c;color:#fff;margin-top:0.5rem;" onclick="adminDeletarPedido('${esc(p.id)}')">🗑️ Arquivar/Excluir</button>`;
 
   return `
     <div class="pedido-card">
-      <div class="pedido-card-id">#${p.id.substring(0,8).toUpperCase()}</div>
-      <div class="pedido-card-hora">${hora}</div>
+      <div class="pedido-card-id">#${esc(String(p.id).substring(0,8).toUpperCase())}</div>
+      <div class="pedido-card-hora">${esc(hora)}</div>
       <div class="pedido-card-endereco">📍 ${end}</div>
       <ul class="pedido-card-itens">${itensHtml}</ul>
+      ${obsHtml}
+      ${pedidoPagamentoHTML(p)}
       <div class="pedido-card-total">Total: R$ ${TB_formatBRL(p.total || 0)}</div>
       <div class="pedido-card-actions">${actionsHtml}</div>
     </div>`;
@@ -330,10 +437,10 @@ function pedidoCardHTML(p) {
 async function adminMudarStatusPedido(id, novoStatus) {
   try {
     await TB_updatePedidoStatus(id, novoStatus);
-    const labels = { recebido: '📬 Voltou para Recebido', preparando: '👨‍🍳 Em preparo!', entregue: '✅ Pedido entregue!' };
+    const labels = { recebido: '📬 Voltou para Recebido', preparando: '👨‍🍳 Em preparo!', pronto: '🛎️ Pedido pronto!', entregue: '✅ Pedido entregue!' };
     adminToast(labels[novoStatus] || 'Status atualizado');
   } catch (e) {
-    adminToast('❌ Erro ao atualizar status: ' + e.message);
+    adminToast('❌ Não consegui atualizar o status: ' + erroAmigavel(e));
   }
 }
 
@@ -343,14 +450,47 @@ async function adminDeletarPedido(id) {
     await TB_deletePedido(id);
     adminToast('🗑️ Pedido arquivado/excluído com sucesso.');
   } catch (e) {
-    adminToast('❌ Erro ao arquivar pedido: ' + e.message);
+    adminToast('❌ Não consegui arquivar o pedido: ' + erroAmigavel(e));
   }
 }
 
 // ========== MODAL ADD/EDIT ==========
 let fotoUrl = null;
+let _fotoUploadToken = 0;
+
+function adminAbrirModalPorId(id) {
+  const produto = _produtosCache[id];
+  if (!produto) { avisarErroLeitura(); return; }
+  adminAbrirModal(produto);
+}
+
+function adminAtualizarLabelDescricao() {
+  const categoria = document.getElementById('inputCategoria').value;
+  const opcional = categoria === 'bebidas' || categoria === 'molhos';
+  document.getElementById('labelDescricao').textContent =
+    opcional ? 'Descrição (opcional)' : 'Descrição *';
+}
+
+function adminAtualizarBotaoRemoverFoto() {
+  const btn = document.getElementById('btnRemoverFoto');
+  if (btn) btn.style.display = fotoUrl ? '' : 'none';
+}
+
+function adminRemoverFoto() {
+  _fotoUploadToken++;
+  fotoUrl = '';
+  const preview = document.getElementById('fotoPreview');
+  const holder  = document.getElementById('fotoPlaceholder');
+  preview.src = '';
+  preview.style.display = 'none';
+  holder.style.display = 'flex';
+  document.getElementById('inputFoto').value = '';
+  adminAtualizarBotaoRemoverFoto();
+  adminToast('🗑️ Foto removida. Salve o produto para confirmar.');
+}
 
 function adminAbrirModal(produto) {
+  _fotoUploadToken++;
   fotoUrl = null;
   const isEdit = !!produto;
 
@@ -378,34 +518,82 @@ function adminAbrirModal(produto) {
     holder.style.display  = 'flex';
   }
 
+  adminAtualizarLabelDescricao();
+  adminAtualizarBotaoRemoverFoto();
+  const btnSalvar = document.getElementById('btnSalvar');
+  btnSalvar.disabled = false;
+  btnSalvar.textContent = 'Salvar Produto';
   document.getElementById('adminModalOverlay').classList.add('active');
 }
 
 function adminFecharModal() {
+  _fotoUploadToken++;
   document.getElementById('adminModalOverlay').classList.remove('active');
   document.getElementById('inputFoto').value = '';
   fotoUrl = null;
 }
 
-function adminPreviewFoto(input) {
+// Reduz a foto no navegador (máx. 1200px, JPEG) para foto de celular não ser rejeitada
+async function comprimirImagem(file) {
+  const bitmap = await createImageBitmap(file);
+  const maiorLado = Math.max(bitmap.width, bitmap.height);
+  const escala = maiorLado > 1200 ? 1200 / maiorLado : 1;
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(bitmap.width * escala);
+  canvas.height = Math.round(bitmap.height * escala);
+  canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  if (bitmap.close) bitmap.close();
+  const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.85));
+  if (!blob) throw new Error('Não foi possível processar a imagem');
+  const nomeBase = String(file.name || 'foto').replace(/\.[^.]+$/, '');
+  return new File([blob], nomeBase + '.jpg', { type: 'image/jpeg' });
+}
+
+async function adminPreviewFoto(input) {
   const file = input.files[0];
   if (!file) return;
 
-  if (file.size > 2 * 1024 * 1024) {
-    adminToast('⚠️ Imagem muito grande! Use arquivos menores que 2MB.');
+  if (!file.type || !file.type.startsWith('image/')) {
+    adminToast('⚠️ Esse arquivo não é uma foto. Escolha uma imagem (JPG, PNG ou WebP).');
     input.value = '';
     return;
   }
 
-  const preview = document.getElementById('fotoPreview');
-  const holder  = document.getElementById('fotoPlaceholder');
+  const token = ++_fotoUploadToken;
+  const fotoAnterior = fotoUrl;
+  const btn = document.getElementById('btnSalvar');
+  btn.disabled = true;
+  btn.textContent = 'Enviando foto…';
 
-  TB_uploadImagem(file).then(url => {
-    fotoUrl               = url;
+  try {
+    let arquivo = file;
+    try {
+      arquivo = await comprimirImagem(file);
+    } catch (e) {
+      // Formato que o navegador não sabe reduzir: tenta subir o original
+      arquivo = file;
+    }
+    const url = await TB_uploadImagem(arquivo);
+    if (token !== _fotoUploadToken) return; // modal fechou ou trocou de foto no meio
+    fotoUrl = url;
+    const preview = document.getElementById('fotoPreview');
+    const holder  = document.getElementById('fotoPlaceholder');
     preview.src           = url;
     preview.style.display = 'block';
     holder.style.display  = 'none';
-  }).catch(() => adminToast('❌ Erro ao carregar imagem.'));
+    adminAtualizarBotaoRemoverFoto();
+    adminToast('📷 Foto enviada!');
+  } catch (e) {
+    if (token !== _fotoUploadToken) return;
+    fotoUrl = fotoAnterior;
+    adminToast('❌ Não consegui enviar a foto: ' + erroAmigavel(e) + ' A foto anterior foi mantida.');
+  } finally {
+    if (token === _fotoUploadToken) {
+      btn.disabled = false;
+      btn.textContent = 'Salvar Produto';
+    }
+    input.value = '';
+  }
 }
 
 async function adminSalvarProduto() {
@@ -421,10 +609,12 @@ async function adminSalvarProduto() {
   // Validação
   if (!nome)     { adminToast('⚠️ Digite o nome do produto.'); return; }
   if (!precoRaw) { adminToast('⚠️ Digite o preço.'); return; }
-  if (!descricao){ adminToast('⚠️ Digite a descrição.'); return; }
+  if (!descricao && categoria !== 'bebidas' && categoria !== 'molhos') {
+    adminToast('⚠️ Digite a descrição.'); return;
+  }
 
-  const preco = parseFloat(precoRaw);
-  if (isNaN(preco) || preco < 0) { adminToast('⚠️ Preço inválido.'); return; }
+  const preco = parseFloat(String(precoRaw).replace(',', '.'));
+  if (isNaN(preco) || preco <= 0) { adminToast('⚠️ O preço precisa ser maior que zero.'); return; }
 
   const btn = document.getElementById('btnSalvar');
   btn.disabled = true;
@@ -433,20 +623,26 @@ async function adminSalvarProduto() {
   try {
     const dados = { nome, preco, descricao, categoria, tag, tagColor, esgotado, imagemUrl: fotoUrl || '' };
 
+    const nomeCategoria = NOMES_CAT_TEXTO[categoria] || categoria;
     if (id) {
+      const original = _produtosCache[id];
+      if (original && original.categoria !== categoria) {
+        const todos = await TB_getProdutos(categoria);
+        dados.ordem = todos.reduce((max, p) => Math.max(max, p.ordem ?? -1), -1) + 1;
+      }
       await TB_updateProduto(id, dados);
-      adminToast('✅ Produto atualizado!');
+      adminToast(`✅ Produto atualizado em ${nomeCategoria}!`);
     } else {
       const todos = await TB_getProdutos(categoria);
-      dados.ordem = todos.length;
+      dados.ordem = todos.reduce((max, p) => Math.max(max, p.ordem ?? -1), -1) + 1;
       await TB_addProduto(dados);
-      adminToast('✅ Produto adicionado!');
+      adminToast(`✅ Produto adicionado em ${nomeCategoria}!`);
     }
 
     adminFecharModal();
     // Atualização da UI é automática pelo onSnapshot
   } catch (e) {
-    adminToast('❌ Erro ao salvar: ' + e.message);
+    adminToast('❌ Não consegui salvar: ' + erroAmigavel(e));
   } finally {
     btn.disabled = false;
     btn.textContent = 'Salvar Produto';
@@ -460,14 +656,15 @@ async function adminToggleEsgotado(id, esgotado) {
     adminToast(esgotado ? '⛔ Produto marcado como esgotado!' : '✅ Produto disponível novamente!');
     // Atualização automática pelo onSnapshot
   } catch (e) {
-    adminToast('❌ Erro: ' + e.message);
+    adminToast('❌ Não consegui mudar: ' + erroAmigavel(e));
   }
 }
 
 // ========== DELETE ==========
-function adminAbrirDelete(id, nome) {
+function adminAbrirDeletePorId(id) {
+  const produto = _produtosCache[id];
   deletarIdPendente = id;
-  document.getElementById('deleteNome').textContent = `"${nome}"`;
+  document.getElementById('deleteNome').textContent = produto ? `"${produto.nome}"` : 'este produto';
   document.getElementById('deleteOverlay').classList.add('active');
 }
 
@@ -484,7 +681,7 @@ async function adminConfirmarDelete() {
     adminFecharDelete();
     // Atualização automática pelo onSnapshot
   } catch (e) {
-    adminToast('❌ Erro: ' + e.message);
+    adminToast('❌ Não consegui excluir: ' + erroAmigavel(e));
   }
 }
 
@@ -518,8 +715,9 @@ function adminInitAvaliacoes() {
 
   if (unsubscribeAvaliacoes) return;
   unsubscribeAvaliacoes = TB_listenAvaliacoes(avaliacoes => {
+    avaliacoes.forEach(av => { _avaliacoesCache[av.id] = av; });
     renderAvaliacoesGrid(avaliacoes);
-  });
+  }, avisarErroLeitura);
 }
 
 async function adminToggleMostrarAvaliacoes(checkbox) {
@@ -527,15 +725,15 @@ async function adminToggleMostrarAvaliacoes(checkbox) {
     await TB_saveConfig({ mostrarAvaliacoes: checkbox.checked });
     adminToast(checkbox.checked ? '✅ Avaliações visíveis no site!' : '⛔ Avaliações ocultas no site!');
   } catch (e) {
-    adminToast('❌ Erro: ' + e.message);
+    adminToast('❌ Não consegui mudar: ' + erroAmigavel(e));
   }
 }
 
 async function adminSalvarValorSalada() {
   const input = document.getElementById('inputValorSalada');
-  const valor = parseFloat(input.value);
-  if (isNaN(valor) || valor < 0) {
-    adminToast('⚠️ Digite um valor válido para a salada.');
+  const valor = parseFloat(String(input.value).replace(',', '.'));
+  if (isNaN(valor) || valor <= 0) {
+    adminToast('⚠️ O valor da salada precisa ser maior que zero.');
     return;
   }
   
@@ -543,7 +741,7 @@ async function adminSalvarValorSalada() {
     await TB_saveConfig({ valorSalada: valor });
     adminToast('✅ Valor da salada atualizado com sucesso!');
   } catch (e) {
-    adminToast('❌ Erro ao salvar: ' + e.message);
+    adminToast('❌ Não consegui salvar: ' + erroAmigavel(e));
   }
 }
 
@@ -555,21 +753,28 @@ function renderAvaliacoesGrid(avaliacoes) {
   }
 
   grid.innerHTML = avaliacoes.map(av => {
-    const estrelas = '★'.repeat(av.estrelas) + '☆'.repeat(5 - av.estrelas);
+    const nota = Math.max(0, Math.min(5, parseInt(av.estrelas, 10) || 0));
+    const estrelas = '★'.repeat(nota) + '☆'.repeat(5 - nota);
     return `
       <div class="admin-card">
         <div class="admin-card-body">
-          <div style="color:var(--purple);font-size:1.2rem;margin-bottom:0.5rem;">${estrelas}</div>
-          <div class="admin-card-nome">${av.autor}</div>
-          <div class="admin-card-desc" style="-webkit-line-clamp: 4; line-clamp: 4;">"${av.texto}"</div>
-          <div class="admin-card-actions" style="margin-top:1rem;">
-            <button class="btn-admin-action btn-editar" onclick='adminAbrirModalAvaliacao(${JSON.stringify(av)})'>✏️ Editar</button>
-            <button class="btn-admin-action btn-deletar" onclick="adminDeletarAvaliacao('${av.id}')">🗑️ Excluir</button>
+          <div class="avaliacao-estrelas">${estrelas}</div>
+          <div class="admin-card-nome">${esc(av.autor)}</div>
+          <div class="admin-card-desc avaliacao-texto">"${esc(av.texto)}"</div>
+          <div class="admin-card-actions avaliacao-acoes">
+            <button class="btn-admin-action btn-editar" onclick="adminAbrirModalAvaliacaoPorId('${esc(av.id)}')">✏️ Editar</button>
+            <button class="btn-admin-action btn-deletar" aria-label="Excluir avaliação de ${esc(av.autor)}" onclick="adminDeletarAvaliacao('${esc(av.id)}')">🗑️ Excluir</button>
           </div>
         </div>
       </div>
     `;
   }).join('');
+}
+
+function adminAbrirModalAvaliacaoPorId(id) {
+  const av = _avaliacoesCache[id];
+  if (!av) { avisarErroLeitura(); return; }
+  adminAbrirModalAvaliacao(av);
 }
 
 function adminAbrirModalAvaliacao(av) {
@@ -610,7 +815,7 @@ async function adminSalvarAvaliacao() {
     }
     adminFecharModalAvaliacao();
   } catch (e) {
-    adminToast('❌ Erro: ' + e.message);
+    adminToast('❌ Não consegui salvar: ' + erroAmigavel(e));
   } finally {
     btn.disabled = false;
     btn.textContent = 'Salvar Avaliação';
@@ -623,7 +828,7 @@ async function adminDeletarAvaliacao(id) {
     await TB_deleteAvaliacao(id);
     adminToast('🗑️ Avaliação excluída.');
   } catch (e) {
-    adminToast('❌ Erro: ' + e.message);
+    adminToast('❌ Não consegui excluir: ' + erroAmigavel(e));
   }
 }
 
@@ -632,15 +837,32 @@ async function adminDeletarAvaliacao(id) {
 // ============================================================
 
 function adminInitConfig() {
-  if (unsubscribeHorarios) return;
-  unsubscribeHorarios = TB_listenHorarioStatus(status => {
-    _horarioStatusAdmin = status;
-    atualizarStatusHorarioUI();
-  });
+  if (!unsubscribeHorarios) {
+    unsubscribeHorarios = TB_listenHorarioStatus(status => {
+      _horarioStatusAdmin = status;
+      atualizarStatusHorarioUI();
+    }, avisarErroLeitura);
+  }
+  if (!_intervaloStatus) {
+    _intervaloStatus = setInterval(atualizarStatusHorarioUI, 60000);
+  }
   atualizarStatusHorarioUI();
 }
 
 function atualizarStatusHorarioUI() {
+  const faixa = document.getElementById('faixaManual');
+  if (faixa) {
+    if (_horarioStatusAdmin.aberturaManual === true) {
+      faixa.style.display = '';
+      faixa.textContent = '🟢 A loja está ABERTA manualmente. Ela continua aberta fora do horário até você voltar ao Modo Automático em Configurações.';
+    } else if (_horarioStatusAdmin.aberturaManual === false) {
+      faixa.style.display = '';
+      faixa.textContent = '🔴 A loja está FECHADA manualmente. Ela continua fechada mesmo no horário de funcionamento até você voltar ao Modo Automático em Configurações.';
+    } else {
+      faixa.style.display = 'none';
+    }
+  }
+
   const statusDiv = document.getElementById('statusHorarioDiv');
   if (!statusDiv) return;
 
@@ -670,16 +892,17 @@ async function adminAbrirManualmente() {
     await TB_saveHorarioStatus({ aberturaManual: true });
     adminToast('🟢 Loja ABERTA manualmente!');
   } catch (e) {
-    adminToast('❌ Erro: ' + e.message);
+    adminToast('❌ Não consegui abrir: ' + erroAmigavel(e));
   }
 }
 
 async function adminFecharManualmente() {
+  if (!confirm('Fechar a loja agora? Ela fica fechada até você voltar ao automático.')) return;
   try {
     await TB_saveHorarioStatus({ aberturaManual: false });
     adminToast('🔴 Loja FECHADA manualmente!');
   } catch (e) {
-    adminToast('❌ Erro: ' + e.message);
+    adminToast('❌ Não consegui fechar: ' + erroAmigavel(e));
   }
 }
 
@@ -688,6 +911,6 @@ async function adminRestaurarAuto() {
     await TB_saveHorarioStatus({ aberturaManual: null });
     adminToast('⚙️ Voltado ao modo AUTOMÁTICO!');
   } catch (e) {
-    adminToast('❌ Erro: ' + e.message);
+    adminToast('❌ Não consegui mudar: ' + erroAmigavel(e));
   }
 }

@@ -14,5 +14,3 @@ firebase.initializeApp(firebaseConfig);
 const firestoreDB = firebase.firestore();
 const fbAuth = firebase.auth();
 const fbStorage = firebase.storage();
-
-console.log('✓ Firebase inicializado no painel admin');
