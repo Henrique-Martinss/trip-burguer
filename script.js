@@ -704,13 +704,12 @@ function confirmarPixEEnviar() {
 
 // ========== INICIALIZAÇÃO — RENDERIZAÇÃO DINÂMICA ==========
 function initApp() {
-    TB_initDB();
 
     // Listener de horário
     _unsubscribeHorario = TB_listenHorarioStatus(status => {
         _horarioStatus = status;
         atualizarIndicadorHorario();
-    });
+    }, () => console.warn('Não foi possível carregar o status de horário.'));
 
     const grids = [
         { id: 'hamburgueresGrid', cat: 'hamburgueres' },
@@ -730,7 +729,7 @@ function initApp() {
                 // Atualiza cache de adicionais
                 if (g.cat === 'bebidas') _adicionaisBebidas = produtos;
                 if (g.cat === 'molhos')  _adicionaisMolhos  = produtos;
-            });
+            }, () => console.warn('Não foi possível atualizar o cardápio de ' + g.cat + '; mantendo o que já está na tela.'));
         }
     });
 
@@ -743,7 +742,7 @@ function initApp() {
         if (config.valorSalada !== undefined) {
             _valorSaladaGlobal = config.valorSalada;
         }
-    });
+    }, () => console.warn('Não foi possível carregar as configurações do site.'));
 
     const avaliacoesGrid = document.getElementById('avaliacoesGridPublic');
     if (avaliacoesGrid) {
@@ -751,7 +750,7 @@ function initApp() {
             if (typeof TB_renderAvaliacoesPublic === 'function') {
                 TB_renderAvaliacoesPublic(avaliacoes, avaliacoesGrid);
             }
-        });
+        }, () => console.warn('Não foi possível carregar as avaliações.'));
     }
 
     // Atualizar indicador de horário a cada minuto
