@@ -772,8 +772,8 @@ function atualizarIndicadorHorario() {
         indicador.id = 'indicadorHorario';
         indicador.style.cssText = `
             position: fixed;
-            top: 20px;
-            right: 20px;
+            bottom: 24px;
+            left: 20px;
             background: ${statusAberto.aberto ? '#4caf50' : '#CC2200'};
             color: white;
             padding: 12px 16px;
