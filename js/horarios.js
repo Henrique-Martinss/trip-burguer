@@ -49,106 +49,75 @@ const HORARIOS_FUNCIONAMENTO = {
 };
 
 /**
- * Verifica se a loja está aberta no horário atual
+ * Verifica se a loja está aberta no horário atual.
+ * Período que cruza a meia-noite (ex.: sábado 20h-04h) vale também
+ * nas primeiras horas do dia seguinte.
+ * @param {Date} [agora] - momento a verificar (padrão: agora)
  * @returns {Object} { aberto: boolean, periodo: string }
  */
-function verificarSeAberto() {
-    const agora = new Date();
+function verificarSeAberto(agora = new Date()) {
     const diaSemana = agora.getDay();
-    const hora = agora.getHours();
-    const minutos = agora.getMinutes();
+    const agoraEmMinutos = agora.getHours() * 60 + agora.getMinutes();
 
-    const horarioDia = HORARIOS_FUNCIONAMENTO[diaSemana];
+    const formatarPeriodo = periodo =>
+        `${String(periodo.inicio).padStart(2, '0')}:${String(periodo.inicioMin).padStart(2, '0')} - ${String(periodo.fim).padStart(2, '0')}:${String(periodo.fimMin).padStart(2, '0')}`;
 
-    if (!horarioDia || horarioDia.periodos.length === 0) {
-        return {
-            aberto: false,
-            periodo: 'Fechado'
-        };
-    }
-
-    // Comparar com cada período
-    for (let periodo of horarioDia.periodos) {
-        const inicioEmMinutos = periodo.inicio * 60 + periodo.inicioMin;
-        const fimEmMinutos = periodo.fim * 60 + periodo.fimMin;
-        const agoraEmMinutos = hora * 60 + minutos;
-
-        // Se é de madrugada (ex: 20h-04h), precisamos considerar que pode passar da meia-noite
-        if (periodo.fim < periodo.inicio) {
-            // Período que passa da meia-noite
-            if (agoraEmMinutos >= inicioEmMinutos || agoraEmMinutos < fimEmMinutos) {
-                return {
-                    aberto: true,
-                    periodo: `${String(periodo.inicio).padStart(2, '0')}:${String(periodo.inicioMin).padStart(2, '0')} - ${String(periodo.fim).padStart(2, '0')}:${String(periodo.fimMin).padStart(2, '0')}`
-                };
-            }
-        } else {
-            // Período normal (mesmo dia)
-            if (agoraEmMinutos >= inicioEmMinutos && agoraEmMinutos < fimEmMinutos) {
-                return {
-                    aberto: true,
-                    periodo: `${String(periodo.inicio).padStart(2, '0')}:${String(periodo.inicioMin).padStart(2, '0')} - ${String(periodo.fim).padStart(2, '0')}:${String(periodo.fimMin).padStart(2, '0')}`
-                };
+    // Madrugada: período de ontem que cruza a meia-noite ainda está valendo
+    const horarioOntem = HORARIOS_FUNCIONAMENTO[(diaSemana + 6) % 7];
+    if (horarioOntem) {
+        for (const periodo of horarioOntem.periodos) {
+            const cruzaMeiaNoite = periodo.fim * 60 + periodo.fimMin <= periodo.inicio * 60 + periodo.inicioMin;
+            if (cruzaMeiaNoite && agoraEmMinutos < periodo.fim * 60 + periodo.fimMin) {
+                return { aberto: true, periodo: formatarPeriodo(periodo) };
             }
         }
     }
 
-    return {
-        aberto: false,
-        periodo: 'Fechado'
-    };
+    const horarioDia = HORARIOS_FUNCIONAMENTO[diaSemana];
+    if (horarioDia) {
+        for (const periodo of horarioDia.periodos) {
+            const inicioEmMinutos = periodo.inicio * 60 + periodo.inicioMin;
+            const fimEmMinutos = periodo.fim * 60 + periodo.fimMin;
+            const cruzaMeiaNoite = fimEmMinutos <= inicioEmMinutos;
+            const dentro = cruzaMeiaNoite
+                ? agoraEmMinutos >= inicioEmMinutos
+                : agoraEmMinutos >= inicioEmMinutos && agoraEmMinutos < fimEmMinutos;
+            if (dentro) {
+                return { aberto: true, periodo: formatarPeriodo(periodo) };
+            }
+        }
+    }
+
+    return { aberto: false, periodo: 'Fechado' };
 }
 
 /**
- * Obter próximo horário de abertura
+ * Obter próximo horário de abertura (sempre um horário futuro)
+ * @param {Date} [agora] - momento de referência (padrão: agora)
  * @returns {string}
  */
-function obterProximoHorarioAbertura() {
-    const agora = new Date();
-    const diaSemana = agora.getDay();
+function obterProximoHorarioAbertura(agora = new Date()) {
     const diasSemana = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
 
-    for (let i = 0; i < 7; i++) {
-        const diaVerificacao = (diaSemana + i) % 7;
-        const horarioDia = HORARIOS_FUNCIONAMENTO[diaVerificacao];
+    for (let i = 0; i < 8; i++) {
+        const data = new Date(agora.getFullYear(), agora.getMonth(), agora.getDate() + i);
+        const horarioDia = HORARIOS_FUNCIONAMENTO[data.getDay()];
+        if (!horarioDia) continue;
 
-        if (horarioDia && horarioDia.periodos.length > 0) {
-            const primeiroPeridio = horarioDia.periodos[0];
-            const nomedia = diasSemana[diaVerificacao];
-            const hora = String(primeiroPeridio.inicio).padStart(2, '0');
-            const min = String(primeiroPeridio.inicioMin).padStart(2, '0');
+        const periodos = [...horarioDia.periodos]
+            .sort((a, b) => (a.inicio * 60 + a.inicioMin) - (b.inicio * 60 + b.inicioMin));
 
-            if (i === 0) {
-                return `Hoje às ${hora}:${min}`;
-            } else if (i === 1) {
-                return `Amanhã às ${hora}:${min}`;
-            } else {
-                return `${nomedia} às ${hora}:${min}`;
+        for (const periodo of periodos) {
+            const abertura = new Date(data.getFullYear(), data.getMonth(), data.getDate(), periodo.inicio, periodo.inicioMin);
+            if (abertura > agora) {
+                const hora = String(periodo.inicio).padStart(2, '0');
+                const min = String(periodo.inicioMin).padStart(2, '0');
+                if (i === 0) return `Hoje às ${hora}:${min}`;
+                if (i === 1) return `Amanhã às ${hora}:${min}`;
+                return `${diasSemana[data.getDay()]} às ${hora}:${min}`;
             }
         }
     }
 
     return 'Próximo horário não disponível';
-}
-
-/**
- * Formatar horários do dia para exibição
- * @param {number} dia - Dia da semana (0-6)
- * @returns {string}
- */
-function formatarHorariosDia(dia) {
-    const nomesDias = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
-    const horarioDia = HORARIOS_FUNCIONAMENTO[dia];
-
-    if (!horarioDia || horarioDia.periodos.length === 0) {
-        return `${nomesDias[dia]}: Fechado`;
-    }
-
-    const periodos = horarioDia.periodos.map(p => {
-        const inicio = `${String(p.inicio).padStart(2, '0')}:${String(p.inicioMin).padStart(2, '0')}`;
-        const fim = `${String(p.fim).padStart(2, '0')}:${String(p.fimMin).padStart(2, '0')}`;
-        return `${inicio} - ${fim}`;
-    }).join(' | ');
-
-    return `${nomesDias[dia]}: ${periodos}`;
 }

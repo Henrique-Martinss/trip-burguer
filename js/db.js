@@ -8,60 +8,6 @@ const TB_COLLECTION_CONFIG   = 'config';
 const TB_COLLECTION_PEDIDOS  = 'pedidos';
 const TB_COLLECTION_AVALIACOES = 'avaliacoes';
 
-// ---- Seed de produtos iniciais (para populate inicial no Firestore) ----
-const SEED_PRODUTOS = [
-  {
-    categoria: 'hamburgueres',
-    nome: 'Clássico Smash',
-    descricao: 'Blend de carne 180g smashado na chapa, queijo cheddar americano, alface, tomate, picles e molho especial da casa.',
-    preco: 35.00, tag: 'MAIS PEDIDO', tagColor: '#8C2493',
-    imagemUrl: 'https://d2xsxph8kpxj0f.cloudfront.net/310419663028663556/AHFfZC39PEFFWQ9nJRFVdh/burger_classico_6020c460.jpg',
-    esgotado: false, ordem: 0
-  },
-  {
-    categoria: 'hamburgueres',
-    nome: 'Triplo Bacon',
-    descricao: 'Dois blends de 150g smashados, bacon crocante, cebola caramelizada, duplo cheddar e molho barbecue defumado.',
-    preco: 45.00, tag: 'DESTAQUE', tagColor: '#CC2200',
-    imagemUrl: 'https://d2xsxph8kpxj0f.cloudfront.net/310419663028663556/AHFfZC39PEFFWQ9nJRFVdh/burger_bacon_c4a128c1.jpg',
-    esgotado: false, ordem: 1
-  },
-  {
-    categoria: 'hamburgueres',
-    nome: 'Vegan Smash',
-    descricao: 'Blend de grão-de-bico e lentilha, abacate fresco, cebola roxa, tomate, alface e maionese vegana.',
-    preco: 38.00, tag: 'VEGANO', tagColor: '#4caf50',
-    imagemUrl: 'https://d2xsxph8kpxj0f.cloudfront.net/310419663028663556/AHFfZC39PEFFWQ9nJRFVdh/burger_vegano_ea1c5cec.jpg',
-    esgotado: false, ordem: 2
-  }
-];
-
-// Firebase já foi inicializado em script.js
-
-// ============================================================
-// INICIALIZAÇÃO — Verificar e popular Firestore com seed se vazio
-// ============================================================
-async function TB_initDB() {
-  try {
-    // Verificar se há produtos no Firestore
-    const snap = await firestoreDB.collection(TB_COLLECTION_PRODUTOS).limit(1).get();
-    if (snap.empty) {
-      // Se vazio, popular com SEED_PRODUTOS
-      console.log('📦 Populando Firestore com produtos iniciais...');
-      for (const produto of SEED_PRODUTOS) {
-        await firestoreDB.collection(TB_COLLECTION_PRODUTOS).add({
-          ...produto,
-          criadoEm: new Date(),
-          atualizadoEm: new Date()
-        });
-      }
-      console.log('✓ Seed de produtos adicionada ao Firestore');
-    }
-  } catch (e) {
-    console.error('❌ TB_initDB erro:', e);
-  }
-}
-
 // ============================================================
 // CRUD DE PRODUTOS — FIRESTORE
 // ============================================================
@@ -90,7 +36,7 @@ async function TB_getProdutos(categoria) {
 // REALTIME FOLLOWERS
 // ============================================================
 
-function TB_listenProdutos(categoria, callback) {
+function TB_listenProdutos(categoria, callback, onError) {
   let query = firestoreDB.collection(TB_COLLECTION_PRODUTOS);
   if (categoria) {
     query = query.where('categoria', '==', categoria);
@@ -102,17 +48,17 @@ function TB_listenProdutos(categoria, callback) {
     callback(produtos);
   }, error => {
     console.error('❌ TB_listenProdutos erro:', error);
-    callback([]);
+    if (onError) onError(error);
   });
 }
 
-function TB_listenAllProdutos(callback) {
+function TB_listenAllProdutos(callback, onError) {
   return firestoreDB.collection(TB_COLLECTION_PRODUTOS).onSnapshot(snap => {
     let produtos = snap.docs.map(d => ({ id: d.id, ...d.data() }));
     callback(produtos);
   }, error => {
     console.error('❌ TB_listenAllProdutos erro:', error);
-    callback([]);
+    if (onError) onError(error);
   });
 }
 
@@ -160,7 +106,11 @@ async function TB_uploadImagem(file) {
     if (!file) throw new Error('Nenhum arquivo selecionado');
     
     const timestamp = Date.now();
-    const nomeArquivo = `${timestamp}_${file.name}`;
+    const nomeLimpo = String(file.name || 'foto.jpg')
+      .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-zA-Z0-9._-]/g, '-')
+      .replace(/-+/g, '-');
+    const nomeArquivo = `${timestamp}_${nomeLimpo}`;
     const storageRef = fbStorage.ref(`produtos/${nomeArquivo}`);
     
     // Upload do arquivo
@@ -168,7 +118,6 @@ async function TB_uploadImagem(file) {
     
     // Obter URL de download
     const downloadURL = await storageRef.getDownloadURL();
-    console.log('✓ Imagem enviada:', downloadURL);
     return downloadURL;
   } catch (e) {
     console.error('❌ TB_uploadImagem erro:', e);
@@ -198,38 +147,27 @@ async function TB_fazerLogout() {
   }
 }
 
-function TB_isLogado() {
-  return fbAuth.currentUser !== null;
+async function TB_resetSenha(email) {
+  await fbAuth.sendPasswordResetEmail(email);
 }
 
 // ============================================================
 // CONFIGURAÇÃO DO SITE — FIRESTORE
 // ============================================================
-async function TB_getConfig() {
-  try {
-    const snap = await firestoreDB.collection(TB_COLLECTION_CONFIG).doc('site').get();
-    return snap.exists ? snap.data() : { whatsapp: '5554999381351', mostrarAvaliacoes: true, valorSalada: 5.00 };
-  } catch (e) {
-    console.error('❌ TB_getConfig erro:', e);
-    return { whatsapp: '5554999381351', mostrarAvaliacoes: true, valorSalada: 5.00 };
-  }
-}
-
-function TB_listenConfig(callback) {
+function TB_listenConfig(callback, onError) {
   return firestoreDB.collection(TB_COLLECTION_CONFIG).doc('site')
     .onSnapshot(snap => {
       const config = snap.exists ? snap.data() : { whatsapp: '5554999381351', mostrarAvaliacoes: true, valorSalada: 5.00 };
       callback(config);
     }, error => {
       console.error('❌ TB_listenConfig erro:', error);
-      callback({ whatsapp: '5554999381351', mostrarAvaliacoes: true, valorSalada: 5.00 });
+      if (onError) onError(error);
     });
 }
 
 async function TB_saveConfig(config) {
   try {
     await firestoreDB.collection(TB_COLLECTION_CONFIG).doc('site').set(config, { merge: true });
-    console.log('✓ Configuração salva');
   } catch (e) {
     console.error('❌ TB_saveConfig erro:', e);
     throw e;
@@ -250,21 +188,20 @@ async function TB_getHorarioStatus() {
   }
 }
 
-function TB_listenHorarioStatus(callback) {
+function TB_listenHorarioStatus(callback, onError) {
   return firestoreDB.collection(TB_COLLECTION_CONFIG).doc('horarios')
     .onSnapshot(snap => {
       const status = snap.exists ? snap.data() : { aberturaManual: null };
       callback(status);
     }, error => {
       console.error('❌ TB_listenHorarioStatus erro:', error);
-      callback({ aberturaManual: null });
+      if (onError) onError(error);
     });
 }
 
 async function TB_saveHorarioStatus(status) {
   try {
     await firestoreDB.collection(TB_COLLECTION_CONFIG).doc('horarios').set(status, { merge: true });
-    console.log('✓ Status de horário salvo');
   } catch (e) {
     console.error('❌ TB_saveHorarioStatus erro:', e);
     throw e;
@@ -295,7 +232,7 @@ function TB_verificarSeAberto(statusManual = null) {
 // AVALIAÇÕES — FIRESTORE
 // ============================================================
 
-function TB_listenAvaliacoes(callback) {
+function TB_listenAvaliacoes(callback, onError) {
   return firestoreDB.collection(TB_COLLECTION_AVALIACOES)
     .onSnapshot(snap => {
       let avaliacoes = snap.docs.map(d => ({ id: d.id, ...d.data() }));
@@ -308,7 +245,7 @@ function TB_listenAvaliacoes(callback) {
       callback(avaliacoes);
     }, error => {
       console.error('❌ TB_listenAvaliacoes erro:', error);
-      callback([]);
+      if (onError) onError(error);
     });
 }
 
@@ -364,7 +301,7 @@ async function TB_addPedido(pedido) {
   }
 }
 
-function TB_listenPedidos(callback) {
+function TB_listenPedidos(callback, onError) {
   return firestoreDB.collection(TB_COLLECTION_PEDIDOS)
     .onSnapshot(snap => {
       let pedidos = snap.docs.map(d => ({ id: d.id, ...d.data() }));
@@ -377,7 +314,7 @@ function TB_listenPedidos(callback) {
       callback(pedidos);
     }, error => {
       console.error('❌ TB_listenPedidos erro:', error);
-      callback([]);
+      if (onError) onError(error);
     });
 }
 
